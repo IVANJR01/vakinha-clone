@@ -11,6 +11,7 @@ const PUBLIC_DIR = __dirname;
 const VIZIONPAY_API_URL = process.env.VIZIONPAY_API_URL || 'https://app.vizzionpay.com.br/api/v1';
 const VIZIONPAY_API_KEY = process.env.VIZIONPAY_API_KEY || '';
 const VIZIONPAY_SECRET_KEY = process.env.VIZIONPAY_SECRET_KEY || '';
+const MERCADOPAGO_ACCESS_TOKEN = (process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
 
 const PIX_KEY = process.env.PIX_KEY || 'doacao@vakinha.com.br';
 const PIX_RECEIVER_NAME = process.env.PIX_RECEIVER_NAME || 'VAKINHA PLATAFORMA';
@@ -106,6 +107,73 @@ async function createVizionpayPixCharge({ amount, identifier, payer }) {
       req.end();
     } catch (err) {
       console.warn('Exceção ao chamar VizzionPay API:', err.message);
+      resolve(null);
+    }
+  });
+}
+
+// Criar cobrança Pix na API Mercado Pago
+async function createMercadoPagoPixCharge({ amount, identifier, payer }) {
+  if (!MERCADOPAGO_ACCESS_TOKEN) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const postData = JSON.stringify({
+        transaction_amount: Number(amount),
+        description: "Doacao Vakinha Online",
+        payment_method_id: "pix",
+        payer: {
+          email: (payer?.email && payer.email.includes('@')) ? payer.email : "doador@vakinha.com.br",
+          first_name: "Apoiador",
+          last_name: "Anonimo"
+        }
+      });
+
+      const req = https.request({
+        hostname: 'api.mercadopago.com',
+        port: 443,
+        path: '/v1/payments',
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${MERCADOPAGO_ACCESS_TOKEN}`,
+          'X-Idempotency-Key': identifier,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(postData)
+        },
+        timeout: 10000
+      }, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            if ((res.statusCode === 200 || res.statusCode === 201) && parsed.point_of_interaction?.transaction_data) {
+              const txData = parsed.point_of_interaction.transaction_data;
+              console.log('✅ Cobrança Pix gerada no Mercado Pago com sucesso!');
+              resolve({
+                code: txData.qr_code,
+                image: txData.qr_code_base64 ? `data:image/png;base64,${txData.qr_code_base64}` : null,
+                id: parsed.id
+              });
+            } else {
+              console.warn('[Mercado Pago API] Código', res.statusCode, parsed.message || parsed.cause || data);
+              resolve(null);
+            }
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+
+      req.on('error', (err) => {
+        console.warn('Erro ao conectar ao Mercado Pago:', err.message);
+        resolve(null);
+      });
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.write(postData);
+      req.end();
+    } catch (err) {
+      console.warn('Exceção ao chamar Mercado Pago:', err.message);
       resolve(null);
     }
   });
@@ -328,7 +396,8 @@ const server = http.createServer(async (req, res) => {
 
       let pixCopiaECola = null;
       let qrCodeDataUrl = null;
-      let isLiveVizionpay = false;
+      let isLiveGateway = false;
+      let activeGateway = 'VizionPay';
 
       // 1. Tentar gerar Pix oficial direto pela API da VizzionPay
       const vizionPix = await createVizionpayPixCharge({
@@ -339,7 +408,8 @@ const server = http.createServer(async (req, res) => {
 
       if (vizionPix && vizionPix.code) {
         pixCopiaECola = vizionPix.code;
-        isLiveVizionpay = true;
+        isLiveGateway = true;
+        activeGateway = 'VizionPay';
         if (vizionPix.image) {
           qrCodeDataUrl = vizionPix.image;
         } else {
@@ -350,8 +420,33 @@ const server = http.createServer(async (req, res) => {
             color: { dark: '#0f172a', light: '#ffffff' }
           });
         }
-      } else {
-        // 2. Fallback: Gerar Pix EMV Padrão BACEN Oficial usando a Chave Pix configurada
+      } else if (MERCADOPAGO_ACCESS_TOKEN) {
+        // 2. Tentar Mercado Pago caso configurado
+        const mpPix = await createMercadoPagoPixCharge({
+          amount: Number(amount),
+          identifier: txId,
+          payer
+        });
+
+        if (mpPix && mpPix.code) {
+          pixCopiaECola = mpPix.code;
+          isLiveGateway = true;
+          activeGateway = 'MercadoPago';
+          if (mpPix.image) {
+            qrCodeDataUrl = mpPix.image;
+          } else {
+            qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
+              errorCorrectionLevel: 'M',
+              margin: 2,
+              width: 320,
+              color: { dark: '#0f172a', light: '#ffffff' }
+            });
+          }
+        }
+      }
+
+      if (!pixCopiaECola) {
+        // 3. Fallback: Gerar Pix EMV Padrão BACEN Oficial usando a Chave Pix configurada
         const targetKey = process.env.PIX_KEY || 'doacao@vakinha.com.br';
         pixCopiaECola = generatePixPayload({
           key: targetKey,
@@ -389,7 +484,7 @@ const server = http.createServer(async (req, res) => {
         qrCodeDataUrl,
         createdAt: new Date().toISOString(),
         expiresAt,
-        gateway: 'VizionPay'
+        gateway: activeGateway
       };
 
       transactions.set(txId, transaction);
@@ -407,10 +502,10 @@ const server = http.createServer(async (req, res) => {
         qrCodeDataUrl,
         expiresAt,
         receiverName: PIX_RECEIVER_NAME,
-        gateway: 'VizionPay',
-        isLiveGateway: isLiveVizionpay,
-        isPlaceholderKey: !isLiveVizionpay && isPlaceholderKey,
-        mode: authenticatedProducer ? 'live' : 'sandbox'
+        gateway: activeGateway,
+        isLiveGateway,
+        isPlaceholderKey: !isLiveGateway && isPlaceholderKey,
+        mode: (isLiveGateway || authenticatedProducer) ? 'live' : 'sandbox'
       }));
       return;
     } catch (err) {
