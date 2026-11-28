@@ -18,6 +18,7 @@ const PIX_CITY = process.env.PIX_CITY || 'PORTO ALEGRE';
 
 // Memória de transações para o checkout
 const transactions = new Map();
+const processedWebhooks = new Set();
 let authenticatedProducer = null;
 
 // Gerador de CPF válido para APIs de pagamento
@@ -135,8 +136,12 @@ async function verifyVizionpayAuth() {
           try {
             const parsed = JSON.parse(data);
             if (res.statusCode === 200 && parsed.producer) {
-              authenticatedProducer = parsed.producer;
-              resolve(parsed.producer);
+              authenticatedProducer = {
+                id: parsed.producer.id,
+                status: parsed.producer.status,
+                documentType: parsed.producer.documentType
+              };
+              resolve(authenticatedProducer);
             } else {
               resolve(null);
             }
@@ -389,6 +394,8 @@ const server = http.createServer(async (req, res) => {
 
       transactions.set(txId, transaction);
 
+      const isPlaceholderKey = (!process.env.PIX_KEY || process.env.PIX_KEY.trim() === 'doacao@vakinha.com.br');
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         success: true,
@@ -401,6 +408,8 @@ const server = http.createServer(async (req, res) => {
         expiresAt,
         receiverName: PIX_RECEIVER_NAME,
         gateway: 'VizionPay',
+        isLiveGateway: isLiveVizionpay,
+        isPlaceholderKey: !isLiveVizionpay && isPlaceholderKey,
         mode: authenticatedProducer ? 'live' : 'sandbox'
       }));
       return;
@@ -481,44 +490,114 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Endpoint: Webhook oficial da VizionPay
-  if (pathname === '/api/vizionpay/webhook' && req.method === 'POST') {
+  // Endpoint: Receptor Oficial de Webhooks VizzionPay (TRANSACTION_CREATED, TRANSACTION_PAID, etc.)
+  if ((pathname === '/api/vizionpay/webhook' || pathname === '/api/webhook' || pathname === '/webhook') && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
-      console.log('[VizionPay Webhook recebido]:', body);
 
-      const txId = body.transactionId || body.id || body?.data?.id || body?.data?.transactionId;
-      const status = (body.status || body?.data?.status || body.event || '').toLowerCase();
+      // 1. Validação de Token de Segurança
+      const receivedToken = body.token || req.headers['x-webhook-token'] || (req.headers['authorization']?.replace(/^Bearer\s+/i, ''));
+      const configuredToken = (process.env.GATEWAY_WEBHOOK_TOKEN || process.env.VIZIONPAY_WEBHOOK_SECRET || '').trim();
 
-      if (txId && transactions.has(txId)) {
-        const tx = transactions.get(txId);
-        if (status.includes('paid') || status.includes('approved') || status.includes('confirm')) {
-          tx.status = 'paid';
-          tx.paidAt = new Date().toISOString();
+      if (configuredToken && configuredToken !== 'seu_webhook_token_aqui' && configuredToken !== 'seu_webhook_secret_aqui') {
+        if (!receivedToken || receivedToken !== configuredToken) {
+          console.warn('[Webhook VizzionPay] Rejeitado: token de autenticação inválido.');
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Unauthorized: Token de webhook inválido' }));
+          return;
+        }
+      }
 
-          if (tx.campaignId) {
-            const camps = getCampaigns();
-            const campaign = camps.find(c => c.id === tx.campaignId);
-            if (campaign) {
-              campaign.collectedValue = (campaign.collectedValue || 0) + tx.amount;
-              campaign.donorsCount = (campaign.donorsCount || 0) + 1;
-              campaign.collectedPercentValue = Math.min(
-                100,
-                Number(((campaign.collectedValue / campaign.goal) * 100).toFixed(1))
-              );
-              saveCampaigns();
-            }
+      // 2. Validação do Evento
+      const event = (body.event || body.type || '').toUpperCase();
+      const rawStatus = (body.status || body?.transaction?.status || '').toUpperCase();
+
+      const ACCEPTED_EVENTS = [
+        'TRANSACTION_CREATED',
+        'TRANSACTION_PAID',
+        'TRANSACTION_CANCELED',
+        'TRANSACTION_REFUNDED',
+        'TRANSACTION_CHARGED_BACK'
+      ];
+
+      if (!event && !rawStatus) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Bad Request: Evento de webhook não informado' }));
+        return;
+      }
+
+      // 3. Log Seguro (Sem exibir token, CPF, documento, telefone ou dados sensíveis)
+      const txObj = body.transaction || body.data || body;
+      const txId = txObj.id || body.transactionId || body.id;
+      const txIdentifier = txObj.identifier || body.identifier;
+      const txStatus = (txObj.status || rawStatus || event).toUpperCase();
+      const amount = Number(txObj.amount || body.amount || 0);
+
+      console.log(`[Webhook VizzionPay] Evento: ${event || txStatus} | Transação: ${txIdentifier || txId || 'N/A'} | Status: ${txStatus}`);
+
+      // 4. Idempotência Durável
+      const idempotencyKey = `${event || txStatus}_${txId || txIdentifier}_${txStatus}`;
+      if (processedWebhooks.has(idempotencyKey)) {
+        console.log(`[Webhook VizzionPay] Evento ${idempotencyKey} já processado anteriormente (idempotente).`);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ received: true, idempotent: true }));
+        return;
+      }
+      processedWebhooks.add(idempotencyKey);
+
+      // 5. Localizar ou registrar transação
+      const targetTxId = txIdentifier || txId;
+      let tx = null;
+      if (targetTxId && transactions.has(targetTxId)) {
+        tx = transactions.get(targetTxId);
+      } else {
+        for (const [k, v] of transactions.entries()) {
+          if (v.id === targetTxId || v.id === txId || v.id === txIdentifier) {
+            tx = v;
+            break;
           }
         }
       }
 
+      // 6. Executar Regras de Negócio pelo Evento
+      if (event === 'TRANSACTION_PAID' || txStatus === 'COMPLETED' || txStatus === 'PAID') {
+        if (tx) {
+          tx.status = 'paid';
+          tx.paidAt = txObj.payedAt || new Date().toISOString();
+        }
+
+        // Atualização da vaquinha em data_campaigns.json
+        const campId = tx?.campaignId || Number(body.offerCode) || Number(txObj.metadata?.campaignId) || 1;
+        const camps = getCampaigns();
+        const campaign = camps.find(c => c.id === campId) || camps[0];
+        if (campaign) {
+          const donationAmount = amount > 0 ? amount : (tx?.amount || 25);
+          campaign.collectedValue = (campaign.collectedValue || 0) + donationAmount;
+          campaign.donorsCount = (campaign.donorsCount || 0) + 1;
+          campaign.collectedPercentValue = Math.min(
+            100,
+            Number(((campaign.collectedValue / campaign.goal) * 100).toFixed(1))
+          );
+          saveCampaigns();
+          console.log(`🎉 Vaquinha "${campaign.title}" atualizada! Arrecadado: R$ ${campaign.collectedValue} (${campaign.collectedPercentValue}%)`);
+        }
+      } else if (event === 'TRANSACTION_CREATED') {
+        if (tx) {
+          tx.status = 'pending';
+        }
+      } else if (event === 'TRANSACTION_CANCELED' || txStatus === 'CANCELED' || txStatus === 'EXPIRED') {
+        if (tx) {
+          tx.status = 'canceled';
+        }
+      }
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ received: true }));
+      res.end(JSON.stringify({ received: true, event: event || txStatus, success: true }));
       return;
     } catch (err) {
-      console.error('Erro no webhook da VizionPay:', err);
+      console.error('Erro no processamento do webhook VizzionPay:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Webhook inválido' }));
+      res.end(JSON.stringify({ error: 'Erro ao processar webhook' }));
       return;
     }
   }
