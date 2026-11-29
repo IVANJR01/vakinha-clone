@@ -90,7 +90,7 @@ function generateValidCPF() {
 // INTEGRAÇÃO STRIPE PIX (https://stripe.com)
 // ==========================================
 
-async function createStripePixCharge({ amount, identifier, payer, returnUrl = 'http://localhost:3000/' }) {
+async function createStripePixCharge({ amount, identifier, payer, returnUrl = (process.env.SITE_URL || 'http://localhost:3000/') }) {
   if (!stripeClient) return null;
   try {
     const amountInCents = Math.round(Number(amount) * 100);
@@ -800,10 +800,12 @@ const server = http.createServer(async (req, res) => {
         receiverName = 'Vakinha';
         isCheckoutDirect = false;
 
+        const siteUrl = process.env.SITE_URL || `http://${req.headers.host}`;
         const stripePix = await createStripePixCharge({
           amount: Number(amount),
           identifier: txId,
-          payer
+          payer,
+          returnUrl: `${siteUrl}/`
         });
 
         if (stripePix && (stripePix.copyPaste || stripePix.qr_code_url)) {
