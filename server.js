@@ -8,6 +8,16 @@ const QRCode = require('qrcode');
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = __dirname;
 
+// Provedor ativo de Gateway: 'atomopay' ou 'vizionpay'
+const GATEWAY_PROVIDER = (process.env.GATEWAY_PROVIDER || 'atomopay').toLowerCase().trim();
+
+// Configurações AtomoPay (https://docs.atomopay.com.br/)
+const ATOMOPAY_API_URL = process.env.ATOMOPAY_API_URL || 'https://api.atomopay.com.br/api/public/v1';
+const ATOMOPAY_API_TOKEN = (process.env.ATOMOPAY_API_TOKEN || '').trim();
+const ATOMOPAY_PRODUCT_HASH = (process.env.ATOMOPAY_PRODUCT_HASH || '').trim();
+const ATOMOPAY_OFFER_HASH = (process.env.ATOMOPAY_OFFER_HASH || '').trim();
+let atomopayCachedProduct = null;
+
 const VIZIONPAY_API_URL = process.env.VIZIONPAY_API_URL || 'https://app.vizzionpay.com.br/api/v1';
 const VIZIONPAY_API_KEY = process.env.VIZIONPAY_API_KEY || '';
 const VIZIONPAY_SECRET_KEY = process.env.VIZIONPAY_SECRET_KEY || '';
@@ -54,6 +64,174 @@ function generateValidCPF() {
   d2 = 11 - mod(d2, 11);
   if (d2 >= 10) d2 = 0;
   return [...n, d1, d2].join('');
+}
+
+// ==========================================
+// INTEGRAÇÃO ATOMOPAY (https://docs.atomopay.com.br/)
+// ==========================================
+
+// Buscar ou detectar automaticamente ofertas e produtos na AtomoPay
+async function getOrInitAtomopayOffer(token) {
+  if (atomopayCachedProduct) return atomopayCachedProduct;
+  if (!token) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const u = new URL(`${ATOMOPAY_API_URL}/products?api_token=${encodeURIComponent(token)}`);
+      const req = https.get(u, { headers: { 'User-Agent': 'VakinhaClone/1.0' }, timeout: 6000 }, (res) => {
+        let body = '';
+        res.on('data', c => body += c);
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(body);
+            if (parsed.success && Array.isArray(parsed.data) && parsed.data.length > 0) {
+              const p = parsed.data[0];
+              const offerHash = (p.offers && p.offers.length > 0) ? p.offers[0].hash : (p.hash || 'default');
+              atomopayCachedProduct = { product_hash: p.hash, offer_hash: offerHash };
+              console.log(`✅ Produto detectado na AtomoPay: ${p.title || p.hash} (Oferta: ${offerHash})`);
+              return resolve(atomopayCachedProduct);
+            }
+            resolve(null);
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+      req.on('error', () => resolve(null));
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+// Criar cobrança Pix oficial na AtomoPay
+async function createAtomopayPixCharge({ amount, identifier, payer, postbackUrl }) {
+  const token = (process.env.ATOMOPAY_API_TOKEN || '').trim();
+  if (!token) return null;
+
+  let productHash = (process.env.ATOMOPAY_PRODUCT_HASH || '').trim();
+  let offerHash = (process.env.ATOMOPAY_OFFER_HASH || '').trim();
+
+  if (!productHash || !offerHash) {
+    const auto = await getOrInitAtomopayOffer(token);
+    if (auto) {
+      if (!productHash) productHash = auto.product_hash;
+      if (!offerHash) offerHash = auto.offer_hash;
+    }
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const amountInCents = Math.round(Number(amount) * 100);
+      const postData = JSON.stringify({
+        amount: amountInCents,
+        offer_hash: offerHash || "default",
+        payment_method: "pix",
+        customer: {
+          name: payer?.name || "Apoiador Vakinha",
+          email: (payer?.email && payer.email.includes('@')) ? payer.email : "doador@vakinha.com.br",
+          phone_number: (payer?.phone && payer.phone.replace(/\D/g, '').length >= 10) ? payer.phone.replace(/\D/g, '') : "11987654321",
+          document: (payer?.cpf && payer.cpf.replace(/\D/g, '').length === 11) ? payer.cpf.replace(/\D/g, '') : generateValidCPF()
+        },
+        cart: [
+          {
+            product_hash: productHash || "default",
+            title: "Doacao Vakinha Online",
+            price: amountInCents,
+            quantity: 1,
+            operation_type: 1,
+            tangible: false
+          }
+        ],
+        expire_in_days: 1,
+        transaction_origin: "api",
+        postback_url: postbackUrl || "http://localhost:3000/api/atomopay/webhook"
+      });
+
+      const reqUrl = new URL(`${ATOMOPAY_API_URL}/transactions?api_token=${encodeURIComponent(token)}`);
+
+      const req = https.request({
+        hostname: reqUrl.hostname,
+        port: 443,
+        path: `${reqUrl.pathname}${reqUrl.search}`,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'User-Agent': 'VakinhaClone/1.0',
+          'Content-Length': Buffer.byteLength(postData)
+        },
+        timeout: 10000
+      }, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            if ((res.statusCode === 200 || res.statusCode === 201) && parsed.success && parsed.data) {
+              console.log('✅ Cobrança Pix gerada na AtomoPay com sucesso!');
+              resolve(parsed.data);
+            } else {
+              console.warn(`⚠️ AtomoPay API (código ${res.statusCode}):`, parsed.message || parsed.error || data);
+              resolve(null);
+            }
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+
+      req.on('error', (err) => {
+        console.warn('Erro ao conectar na AtomoPay API:', err.message);
+        resolve(null);
+      });
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.write(postData);
+      req.end();
+    } catch (err) {
+      console.warn('Exceção ao chamar AtomoPay API:', err.message);
+      resolve(null);
+    }
+  });
+}
+
+// Consultar status de transação na AtomoPay
+async function getAtomopayTransactionStatus(hash) {
+  const token = (process.env.ATOMOPAY_API_TOKEN || '').trim();
+  if (!token || !hash) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const reqUrl = new URL(`${ATOMOPAY_API_URL}/transactions/${encodeURIComponent(hash)}?api_token=${encodeURIComponent(token)}`);
+      const req = https.get(reqUrl, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'User-Agent': 'VakinhaClone/1.0'
+        },
+        timeout: 6000
+      }, (res) => {
+        let data = '';
+        res.on('data', c => data += c);
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            if (res.statusCode === 200 && parsed.success && parsed.data) {
+              resolve(parsed.data);
+            } else {
+              resolve(null);
+            }
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+      req.on('error', () => resolve(null));
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+    } catch {
+      resolve(null);
+    }
+  });
 }
 
 // Criar cobrança Pix na API VizzionPay
@@ -376,27 +554,24 @@ const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
   let pathname = parsedUrl.pathname;
 
-  // Endpoint: Configuração e Status da VizionPay
-  if (pathname === '/api/vizionpay/config' && req.method === 'GET') {
-    if (!authenticatedProducer && VIZIONPAY_API_KEY && VIZIONPAY_SECRET_KEY) {
-      await verifyVizionpayAuth();
-    }
-
+  // Endpoint: Configuração e Status do Gateway Ativo
+  if ((pathname === '/api/payment/config' || pathname === '/api/vizionpay/config') && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
-      gateway: 'VizionPay',
-      hasApiKey: Boolean(VIZIONPAY_API_KEY && VIZIONPAY_API_KEY.trim()),
-      apiUrl: VIZIONPAY_API_URL,
-      authenticated: Boolean(authenticatedProducer),
-      mode: authenticatedProducer ? 'live' : 'sandbox',
+      gateway: GATEWAY_PROVIDER === 'atomopay' ? 'AtomoPay' : 'VizionPay',
+      provider: GATEWAY_PROVIDER,
+      hasApiKey: Boolean(GATEWAY_PROVIDER === 'atomopay' ? ATOMOPAY_API_TOKEN : VIZIONPAY_API_KEY),
+      checkoutUrl: process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee',
+      authenticated: Boolean(ATOMOPAY_API_TOKEN),
+      mode: 'live',
       pixInstantEnabled: true,
       cardEnabled: false
     }));
     return;
   }
 
-  // Endpoint: Criar pagamento via VizionPay
-  if (pathname === '/api/vizionpay/create-payment' && req.method === 'POST') {
+  // Endpoint: Criar pagamento (AtomoPay / VizionPay)
+  if ((pathname === '/api/payment/create-payment' || pathname === '/api/vizionpay/create-payment') && req.method === 'POST') {
     try {
       const data = await readJsonBody(req);
       const { campaignId, amount, payer, method = 'pix' } = data;
@@ -407,47 +582,56 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      if (!authenticatedProducer && VIZIONPAY_API_KEY && VIZIONPAY_SECRET_KEY) {
-        await verifyVizionpayAuth();
-      }
-
-      const txId = `VP-${Date.now()}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
+      const txId = `AT-${Date.now()}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-
-      const { checkoutUrl, offerCode } = getVizzionpayCheckoutUrl(amount);
 
       let pixCopiaECola = null;
       let qrCodeDataUrl = null;
       let isLiveGateway = true;
-      let activeGateway = 'VizionPay';
+      let activeGateway = 'AtomoPay';
       let isCheckoutDirect = false;
+      let checkoutUrl = (process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee').trim();
+      let offerCode = (process.env.ATOMOPAY_OFFER_HASH || '0ddee').trim();
+      let receiverName = 'ATOMOPAY PAGAMENTOS LTDA';
 
-      // 1. Tentar gerar Pix oficial direto pela API da VizzionPay
-      const vizionPix = await createVizionpayPixCharge({
-        amount: Number(amount),
-        identifier: txId,
-        payer
-      });
+      if (GATEWAY_PROVIDER === 'atomopay' && ATOMOPAY_API_TOKEN) {
+        activeGateway = 'AtomoPay Oficial';
+        receiverName = 'ATOMOPAY PAGAMENTOS LTDA';
 
-      if (vizionPix && vizionPix.code) {
-        pixCopiaECola = vizionPix.code;
-        isLiveGateway = true;
-        activeGateway = 'VizionPay';
-        if (vizionPix.image) {
-          qrCodeDataUrl = vizionPix.image;
+        // 1. Tentar gerar cobrança Pix via API da AtomoPay
+        const atomoPix = await createAtomopayPixCharge({
+          amount: Number(amount),
+          identifier: txId,
+          payer,
+          postbackUrl: `http://${req.headers.host}/api/atomopay/webhook`
+        });
+
+        if (atomoPix && (atomoPix.pix_code || atomoPix.qr_code)) {
+          pixCopiaECola = atomoPix.pix_code || atomoPix.qr_code;
+          qrCodeDataUrl = atomoPix.qr_code.startsWith('data:') ? atomoPix.qr_code : `data:image/png;base64,${atomoPix.qr_code}`;
+          isLiveGateway = true;
+          console.log(`✅ Pix emitido diretamente pela API AtomoPay para R$ ${amount}`);
         } else {
-          qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
+          // 2. Checkout Oficial Hospedado da AtomoPay
+          isCheckoutDirect = true;
+          checkoutUrl = process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee';
+          pixCopiaECola = checkoutUrl;
+          qrCodeDataUrl = await QRCode.toDataURL(checkoutUrl, {
             errorCorrectionLevel: 'M',
             margin: 2,
             width: 320,
             color: { dark: '#0f172a', light: '#ffffff' }
           });
+          console.log(`🔗 Checkout Oficial AtomoPay ativado para doação de R$ ${amount}: ${checkoutUrl}`);
         }
       } else {
-        // 2. Conexão direta com o Checkout Oficial da VizzionPay
-        // Garante Pix escaneável, sem erro de chave inexistente e 100% white-label institucional
-        isCheckoutDirect = true;
+        // Fallback VizzionPay
         activeGateway = 'VizzionPay Oficial';
+        receiverName = 'VIZZIONPAY IP LTDA';
+        const vpData = getVizzionpayCheckoutUrl(amount);
+        checkoutUrl = vpData.checkoutUrl;
+        offerCode = vpData.offerCode;
+        isCheckoutDirect = true;
         pixCopiaECola = checkoutUrl;
         qrCodeDataUrl = await QRCode.toDataURL(checkoutUrl, {
           errorCorrectionLevel: 'M',
@@ -455,7 +639,6 @@ const server = http.createServer(async (req, res) => {
           width: 320,
           color: { dark: '#0f172a', light: '#ffffff' }
         });
-        console.log(`🔗 Checkout Oficial VizzionPay ativado para doação de R$ ${amount}: ${checkoutUrl}`);
       }
 
       const transaction = {
@@ -494,7 +677,7 @@ const server = http.createServer(async (req, res) => {
         pixCopiaECola,
         qrCodeDataUrl,
         expiresAt,
-        receiverName: 'VIZZIONPAY IP LTDA',
+        receiverName,
         gateway: activeGateway,
         isLiveGateway: true,
         isCheckoutDirect,
@@ -502,16 +685,16 @@ const server = http.createServer(async (req, res) => {
       }));
       return;
     } catch (err) {
-      console.error('Erro ao criar pagamento VizionPay:', err);
+      console.error('Erro ao criar pagamento:', err);
       res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Erro interno ao processar pagamento VizionPay' }));
+      res.end(JSON.stringify({ error: 'Erro interno ao processar pagamento' }));
       return;
     }
   }
 
-  // Endpoint: Checar status do pagamento na VizionPay
-  if (pathname.startsWith('/api/vizionpay/status/') && req.method === 'GET') {
-    const txId = pathname.replace('/api/vizionpay/status/', '').trim();
+  // Endpoint: Checar status do pagamento (Universal / AtomoPay / VizionPay)
+  if ((pathname.startsWith('/api/payment/status/') || pathname.startsWith('/api/atomopay/status/') || pathname.startsWith('/api/vizionpay/status/')) && req.method === 'GET') {
+    const txId = pathname.split('/').pop().trim();
     const tx = transactions.get(txId);
 
     if (!tx) {
@@ -533,7 +716,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Endpoint: Simular confirmação imediata (para testes locais rápidos)
-  if (pathname === '/api/vizionpay/simulate-paid' && req.method === 'POST') {
+  if ((pathname === '/api/payment/simulate-paid' || pathname === '/api/atomopay/simulate-paid' || pathname === '/api/vizionpay/simulate-paid') && req.method === 'POST') {
     try {
       const data = await readJsonBody(req);
       const { transactionId } = data;
@@ -567,7 +750,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         success: true,
-        message: 'Pagamento confirmado com sucesso via VizionPay!',
+        message: 'Pagamento confirmado com sucesso via AtomoPay!',
         transaction: tx
       }));
       return;
@@ -578,12 +761,58 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Endpoint: Receptor Oficial de Webhooks VizzionPay (TRANSACTION_CREATED, TRANSACTION_PAID, etc.)
-  if ((pathname === '/api/vizionpay/webhook' || pathname === '/api/webhook' || pathname === '/webhook') && req.method === 'POST') {
+  // Endpoint: Receptor Oficial de Webhooks (AtomoPay & VizzionPay)
+  if ((pathname === '/api/atomopay/webhook' || pathname === '/api/webhook/atomopay' || pathname === '/api/vizionpay/webhook' || pathname === '/api/webhook' || pathname === '/webhook') && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
 
-      // 1. Validação de Token de Segurança
+      // Suporte a AtomoPay Postback
+      if (body.transaction_hash) {
+        const txHash = body.transaction_hash;
+        const status = (body.status || '').toLowerCase();
+        const rawAmount = Number(body.amount || 0);
+        const amount = rawAmount > 500 ? (rawAmount / 100) : rawAmount; // converter centavos se necessário
+
+        console.log(`[Webhook AtomoPay] Transação: ${txHash} | Status: ${status} | Valor: R$ ${amount}`);
+
+        let tx = transactions.get(txHash);
+        if (!tx) {
+          for (const [k, v] of transactions.entries()) {
+            if (v.id === txHash || v.checkoutUrl?.includes(txHash)) {
+              tx = v;
+              break;
+            }
+          }
+        }
+
+        if (status === 'paid' || status === 'completed') {
+          if (tx) {
+            tx.status = 'paid';
+            tx.paidAt = body.paid_at || new Date().toISOString();
+          }
+
+          const campId = tx?.campaignId || 1;
+          const camps = getCampaigns();
+          const campaign = camps.find(c => c.id === campId) || camps[0];
+          if (campaign) {
+            const donationAmount = amount > 0 ? amount : (tx?.amount || 5);
+            campaign.collectedValue = (campaign.collectedValue || 0) + donationAmount;
+            campaign.donorsCount = (campaign.donorsCount || 0) + 1;
+            campaign.collectedPercentValue = Math.min(
+              100,
+              Number(((campaign.collectedValue / campaign.goal) * 100).toFixed(1))
+            );
+            saveCampaigns();
+            console.log(`🎉 Vaquinha "${campaign.title}" atualizada via AtomoPay! Arrecadado: R$ ${campaign.collectedValue} (${campaign.collectedPercentValue}%)`);
+          }
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ received: true, gateway: 'AtomoPay', status }));
+        return;
+      }
+
+      // 1. Validação de Token de Segurança VizzionPay
       const receivedToken = body.token || req.headers['x-webhook-token'] || (req.headers['authorization']?.replace(/^Bearer\s+/i, ''));
       const configuredToken = (process.env.GATEWAY_WEBHOOK_TOKEN || process.env.VIZIONPAY_WEBHOOK_SECRET || '').trim();
 
@@ -733,15 +962,14 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Inicialização com verificação das credenciais
-verifyVizionpayAuth().then((producer) => {
-  server.listen(PORT, () => {
-    console.log(`\n==================================================`);
-    console.log(`🚀 Clone do Vakinha rodando com sucesso!`);
-    console.log(`💳 Gateway VizionPay: ${producer ? 'CONECTADO & AUTENTICADO' : 'MODO TESTE'}`);
-    if (producer) {
-      console.log(`⚡ Status da Conta: ${producer.status} (White-label Ativo)`);
-    }
-    console.log(`👉 Acesse no navegador: http://localhost:${PORT}`);
-    console.log(`==================================================\n`);
-  });
+server.listen(PORT, () => {
+  console.log(`\n==================================================`);
+  console.log(`🚀 Clone do Vakinha rodando com sucesso!`);
+  console.log(`💳 Gateway Ativo: ${GATEWAY_PROVIDER === 'atomopay' ? 'ATOMOPAY' : 'VIZZIONPAY'}`);
+  if (GATEWAY_PROVIDER === 'atomopay') {
+    console.log(`⚡ Token AtomoPay: ${ATOMOPAY_API_TOKEN ? 'CONECTADO & ATIVO' : 'NÃO CONFIGURADO'}`);
+    console.log(`🔗 Checkout Oficial: ${process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee'}`);
+  }
+  console.log(`👉 Acesse no navegador: http://localhost:${PORT}`);
+  console.log(`==================================================\n`);
 });

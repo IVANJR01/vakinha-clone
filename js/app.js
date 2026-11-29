@@ -567,7 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btnOpenDirect.style.display = 'flex';
             const spanText = btnOpenDirect.querySelector('span');
             if (spanText) {
-              spanText.textContent = `Pagar ${formatCurrency(amount)} no Checkout Oficial VizzionPay`;
+              spanText.textContent = `Pagar ${formatCurrency(amount)} no Checkout Oficial ${data.gateway || 'AtomoPay'}`;
             }
           } else {
             btnOpenDirect.style.display = 'none';
@@ -575,7 +575,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const statusText = document.getElementById('vizionpayStatusText');
-        if (statusText) statusText.textContent = 'Aguardando pagamento no app do seu banco ou na VizzionPay...';
+        if (statusText) statusText.textContent = `Aguardando pagamento no app do seu banco ou na ${data.gateway || 'AtomoPay'}...`;
 
         // Alterna para tela de QR Code
         document.getElementById('vizionpayStep1').style.display = 'none';
