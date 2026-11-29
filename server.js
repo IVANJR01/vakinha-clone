@@ -1468,20 +1468,25 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
+// Exporta o servidor para deploy Serverless (Vercel)
+module.exports = server;
+
 // Inicialização com verificação das credenciais
-server.listen(PORT, () => {
-  console.log(`\n==================================================`);
-  console.log(`🚀 Clone do Vakinha rodando com sucesso!`);
-  console.log(`💳 Gateway Ativo: ${GATEWAY_PROVIDER.toUpperCase()}`);
-  if (GATEWAY_PROVIDER === 'stripe') {
-    console.log(`⚡ Stripe API: CONECTADA (${STRIPE_SECRET_KEY ? 'CHAVE ATIVA' : 'SEM CHAVE'})`);
-  } else if (GATEWAY_PROVIDER === 'xpag') {
-    console.log(`⚡ XPag API: CONECTADA (${XPAG_MODE.toUpperCase()})`);
-    console.log(`🔑 Client ID: ${XPAG_CLIENT_ID}`);
-  } else if (GATEWAY_PROVIDER === 'atomopay') {
-    console.log(`⚡ Token AtomoPay: ${ATOMOPAY_API_TOKEN ? 'CONECTADO & ATIVO' : 'NÃO CONFIGURADO'}`);
-    console.log(`🔗 Checkout Oficial: ${process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee'}`);
-  }
-  console.log(`👉 Acesse no navegador: http://localhost:${PORT}`);
-  console.log(`==================================================\n`);
-});
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log(`\n==================================================`);
+    console.log(`🚀 Clone do Vakinha rodando com sucesso!`);
+    console.log(`💳 Gateway Ativo: ${GATEWAY_PROVIDER.toUpperCase()}`);
+    if (GATEWAY_PROVIDER === 'stripe') {
+      console.log(`⚡ Stripe API: CONECTADA (${STRIPE_SECRET_KEY ? 'CHAVE ATIVA' : 'SEM CHAVE'})`);
+    } else if (GATEWAY_PROVIDER === 'xpag') {
+      console.log(`⚡ XPag API: CONECTADA (${XPAG_MODE.toUpperCase()})`);
+      console.log(`🔑 Client ID: ${XPAG_CLIENT_ID}`);
+    } else if (GATEWAY_PROVIDER === 'atomopay') {
+      console.log(`⚡ Token AtomoPay: ${ATOMOPAY_API_TOKEN ? 'CONECTADO & ATIVO' : 'NÃO CONFIGURADO'}`);
+      console.log(`🔗 Checkout Oficial: ${process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee'}`);
+    }
+    console.log(`👉 Acesse no navegador: http://localhost:${PORT}`);
+    console.log(`==================================================\n`);
+  });
+}
