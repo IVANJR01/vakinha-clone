@@ -9,8 +9,20 @@ const QRCode = require('qrcode');
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = __dirname;
 
-// Provedor ativo de Gateway: 'xpag', 'atomopay' ou 'vizionpay'
-const GATEWAY_PROVIDER = (process.env.GATEWAY_PROVIDER || 'xpag').toLowerCase().trim();
+// Provedor ativo de Gateway: 'stripe', 'atomopay', 'xpag' ou 'vizionpay'
+const GATEWAY_PROVIDER = (process.env.GATEWAY_PROVIDER || 'stripe').toLowerCase().trim();
+
+// Configurações Stripe (https://stripe.com)
+const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY || '').trim();
+let stripeClient = null;
+try {
+  if (STRIPE_SECRET_KEY) {
+    const Stripe = require('stripe');
+    stripeClient = new Stripe(STRIPE_SECRET_KEY);
+  }
+} catch (e) {
+  console.warn('Stripe package warning:', e.message);
+}
 
 // Configurações XPag (https://api.xpag.global)
 const XPAG_API_URL = process.env.XPAG_API_URL || 'https://api.xpag.global';
@@ -72,6 +84,58 @@ function generateValidCPF() {
   d2 = 11 - mod(d2, 11);
   if (d2 >= 10) d2 = 0;
   return [...n, d1, d2].join('');
+}
+
+// ==========================================
+// INTEGRAÇÃO STRIPE PIX (https://stripe.com)
+// ==========================================
+
+async function createStripePixCharge({ amount, identifier, payer }) {
+  if (!stripeClient) return null;
+  try {
+    const amountInCents = Math.round(Number(amount) * 100);
+    const paymentIntent = await stripeClient.paymentIntents.create({
+      amount: amountInCents,
+      currency: 'brl',
+      payment_method_types: ['pix'],
+      payment_method_data: {
+        type: 'pix'
+      },
+      confirm: true,
+      description: `Doacao Vakinha Online - ${identifier}`,
+      metadata: {
+        identifier,
+        payerName: payer?.name || 'Apoiador Vakinha',
+        payerEmail: payer?.email || 'doacao@vakinha.com.br'
+      }
+    });
+
+    if (paymentIntent.next_action?.pix_display_qr_code) {
+      const pixData = paymentIntent.next_action.pix_display_qr_code;
+      return {
+        id: paymentIntent.id,
+        copyPaste: pixData.data,
+        qr_code_url: pixData.image_url_png,
+        hosted_instructions_url: pixData.hosted_instructions_url,
+        expires_at: pixData.expires_at,
+        status: paymentIntent.status
+      };
+    }
+    return null;
+  } catch (err) {
+    console.warn('⚠️ Stripe API Error:', err.message);
+    return null;
+  }
+}
+
+async function getStripePaymentStatus(paymentIntentId) {
+  if (!stripeClient || !paymentIntentId) return null;
+  try {
+    const pi = await stripeClient.paymentIntents.retrieve(paymentIntentId);
+    return pi;
+  } catch (err) {
+    return null;
+  }
 }
 
 // ==========================================
@@ -713,7 +777,50 @@ const server = http.createServer(async (req, res) => {
       let receiverName = 'Vakinha';
       let xpagTxId = null;
 
-      if (GATEWAY_PROVIDER === 'xpag' && XPAG_CLIENT_ID && XPAG_CLIENT_SECRET) {
+      if (GATEWAY_PROVIDER === 'stripe' && STRIPE_SECRET_KEY) {
+        activeGateway = 'Stripe Oficial';
+        receiverName = 'Vakinha';
+        isCheckoutDirect = false;
+
+        const stripePix = await createStripePixCharge({
+          amount: Number(amount),
+          identifier: txId,
+          payer
+        });
+
+        if (stripePix && (stripePix.copyPaste || stripePix.qr_code_url)) {
+          pixCopiaECola = stripePix.copyPaste;
+          xpagTxId = stripePix.id;
+          checkoutUrl = stripePix.hosted_instructions_url || '';
+
+          if (stripePix.qr_code_url) {
+            qrCodeDataUrl = stripePix.qr_code_url;
+          } else {
+            qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
+              errorCorrectionLevel: 'M',
+              margin: 2,
+              width: 320,
+              color: { dark: '#0f172a', light: '#ffffff' }
+            });
+          }
+          console.log(`✅ Pix Stripe emitido com sucesso para R$ ${amount}! PaymentIntent: ${xpagTxId}`);
+        } else {
+          // Fallback seguro caso haja instabilidade ou permissão restrita
+          pixCopiaECola = generatePixPayload({
+            amount: Number(amount),
+            name: 'VAKINHA MEIO PAGAMENTO',
+            city: 'SAO PAULO',
+            txId,
+            openValue: isOpenValue
+          });
+          qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
+            errorCorrectionLevel: 'M',
+            margin: 2,
+            width: 320,
+            color: { dark: '#0f172a', light: '#ffffff' }
+          });
+        }
+      } else if (GATEWAY_PROVIDER === 'xpag' && XPAG_CLIENT_ID && XPAG_CLIENT_SECRET) {
         activeGateway = 'XPag Oficial';
         receiverName = 'Vakinha';
 
@@ -915,6 +1022,62 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Transação não encontrada' }));
       return;
+    }
+
+    // Se estiver pendente e o gateway for XPag, checa ativamente na API da XPag em tempo real
+    if (tx.status !== 'paid' && GATEWAY_PROVIDER === 'xpag' && (tx.xpagTxId || tx.id)) {
+      try {
+        const xpagCheck = await getXpagTransactionStatus(tx.xpagTxId || tx.id);
+        const xpagStatus = (xpagCheck?.status || xpagCheck?.data?.status || '').toLowerCase();
+        if (xpagStatus === 'paid' || xpagStatus === 'completed' || xpagStatus === 'approved' || xpagStatus === 'settled' || xpagStatus === 'success') {
+          tx.status = 'paid';
+          tx.paidAt = new Date().toISOString();
+
+          const campId = tx.campaignId || 1;
+          const camps = getCampaigns();
+          const campaign = camps.find(c => c.id === campId) || camps[0];
+          if (campaign) {
+            campaign.collectedValue = (campaign.collectedValue || 0) + tx.amount;
+            campaign.donorsCount = (campaign.donorsCount || 0) + 1;
+            campaign.collectedPercentValue = Math.min(
+              100,
+              Number(((campaign.collectedValue / campaign.goal) * 100).toFixed(1))
+            );
+            saveCampaigns();
+            console.log(`🎉 Vaquinha "${campaign.title}" atualizada via XPag Polling! Arrecadado: R$ ${campaign.collectedValue}`);
+          }
+        }
+      } catch (err) {
+        console.warn('Aviso no polling XPag:', err.message);
+      }
+    }
+
+    // Se estiver pendente e o gateway for Stripe, checa ativamente na API da Stripe em tempo real
+    if (tx.status !== 'paid' && GATEWAY_PROVIDER === 'stripe' && (tx.xpagTxId || tx.id)) {
+      try {
+        const stripeCheck = await getStripePaymentStatus(tx.xpagTxId || tx.id);
+        const stripeStatus = (stripeCheck?.status || '').toLowerCase();
+        if (stripeStatus === 'succeeded') {
+          tx.status = 'paid';
+          tx.paidAt = new Date().toISOString();
+
+          const campId = tx.campaignId || 1;
+          const camps = getCampaigns();
+          const campaign = camps.find(c => c.id === campId) || camps[0];
+          if (campaign) {
+            campaign.collectedValue = (campaign.collectedValue || 0) + tx.amount;
+            campaign.donorsCount = (campaign.donorsCount || 0) + 1;
+            campaign.collectedPercentValue = Math.min(
+              100,
+              Number(((campaign.collectedValue / campaign.goal) * 100).toFixed(1))
+            );
+            saveCampaigns();
+            console.log(`🎉 Vaquinha "${campaign.title}" atualizada via Stripe Polling! Arrecadado: R$ ${campaign.collectedValue}`);
+          }
+        }
+      } catch (err) {
+        console.warn('Aviso no polling Stripe:', err.message);
+      }
     }
 
     // Se estiver pendente e o gateway for AtomoPay, checa ativamente na API da AtomoPay em tempo real
@@ -1290,7 +1453,9 @@ server.listen(PORT, () => {
   console.log(`\n==================================================`);
   console.log(`🚀 Clone do Vakinha rodando com sucesso!`);
   console.log(`💳 Gateway Ativo: ${GATEWAY_PROVIDER.toUpperCase()}`);
-  if (GATEWAY_PROVIDER === 'xpag') {
+  if (GATEWAY_PROVIDER === 'stripe') {
+    console.log(`⚡ Stripe API: CONECTADA (${STRIPE_SECRET_KEY ? 'CHAVE ATIVA' : 'SEM CHAVE'})`);
+  } else if (GATEWAY_PROVIDER === 'xpag') {
     console.log(`⚡ XPag API: CONECTADA (${XPAG_MODE.toUpperCase()})`);
     console.log(`🔑 Client ID: ${XPAG_CLIENT_ID}`);
   } else if (GATEWAY_PROVIDER === 'atomopay') {
