@@ -385,27 +385,34 @@
         </div>
 
         <!-- ETAPA 3: Sucesso / Doação Confirmada -->
-        <div id="vizionpayStepSuccess" style="display:none; text-align:center; padding: 20px 0;">
-          <div class="success-animation-circle">
-            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <div id="vizionpayStepSuccess" style="display:none; text-align:center; padding: 24px 10px;">
+          <div class="success-animation-circle" style="width:72px; height:72px; background:#dcfce7; border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 18px auto; box-shadow:0 0 0 8px rgba(34,197,94,0.15);">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="20 6 9 17 4 12"></polyline>
             </svg>
           </div>
-          <h2 style="font-size:22px; font-weight:800; color:#0f172a; margin:16px 0 8px;">
-            Doação Confirmada com Sucesso! 🎉
+          <h2 style="font-size:24px; font-weight:900; color:#0f172a; margin:16px 0 8px;">
+            Doação Recebida com Sucesso! 🎉
           </h2>
-          <p style="font-size:14px; color:#475569; margin:0 0 20px;">
-            Sua doação foi aprovada e confirmada. A vaquinha agradece de coração pelo seu apoio!
+          <p style="font-size:16px; color:#16a34a; font-weight:700; margin:0 0 8px;">
+            Muito obrigado pela sua doação!
+          </p>
+          <p style="font-size:14px; color:#475569; margin:0 0 22px; line-height:1.6;">
+            O seu gesto faz toda a diferença e ajudará muito a salvar vidas e apoiar esta causa tão importante. Que Deus abençoe sua generosidade! ❤️
           </p>
 
           <div class="receipt-summary-box">
             <div class="receipt-row">
               <span>Valor doado:</span>
-              <strong id="receiptAmount" style="color:var(--vk-green-dark); font-size:16px;">R$ 0,00</strong>
+              <strong id="receiptAmount" style="color:var(--vk-green-dark); font-size:18px; font-weight:800;">R$ 0,00</strong>
             </div>
             <div class="receipt-row">
               <span>Forma de pagamento:</span>
-              <span class="badge-instant">Pix Instantâneo</span>
+              <span class="badge-instant">Pix Instantâneo Oficial</span>
+            </div>
+            <div class="receipt-row">
+              <span>Status:</span>
+              <strong style="color:#16a34a; font-weight:700;">Confirmado & Aprovado ✓</strong>
             </div>
             <div class="receipt-row">
               <span>ID do Comprovante:</span>
@@ -413,7 +420,7 @@
             </div>
           </div>
 
-          <button type="button" class="btn-vizionpay-primary" id="btnFinishDonation" style="margin-top:20px;">
+          <button type="button" class="btn-vizionpay-primary" id="btnFinishDonation" style="margin-top:24px; font-size:16px; padding:14px 20px; border-radius:12px; font-weight:700;">
             Concluir e Ver Vaquinha Atualizada
           </button>
         </div>

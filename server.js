@@ -332,8 +332,9 @@ async function getAtomopayTransactionStatus(hash) {
         res.on('end', () => {
           try {
             const parsed = JSON.parse(data);
-            if (res.statusCode === 200 && parsed.success && parsed.data) {
-              resolve(parsed.data);
+            const txData = parsed.data || parsed;
+            if (res.statusCode === 200 && (txData.status || txData.payment_status || txData.hash)) {
+              resolve(txData);
             } else {
               resolve(null);
             }
@@ -605,7 +606,7 @@ function generatePixPayload({ key = PIX_KEY, amount, name = PIX_RECEIVER_NAME, c
 
   const mcc = formatField('52', '0000');
   const currency = formatField('53', '986'); // BRL
-  
+
   // Se for valor aberto (openValue = true ou amount ausente/zero), NÃO inclui o campo 54.
   // Pelo padrão oficial do BACEN, sem o campo 54 o pagador pode pagar QUALQUER valor no app do banco!
   const amt = (!openValue && amount && Number(amount) > 0) ? formatField('54', Number(amount).toFixed(2)) : '';
@@ -890,10 +891,58 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (!tx && GATEWAY_PROVIDER === 'atomopay') {
+      try {
+        const atomoCheck = await getAtomopayTransactionStatus(txId);
+        if (atomoCheck && (atomoCheck.hash || atomoCheck.id)) {
+          const rawAmount = Number(atomoCheck.amount || atomoCheck.amount_total || 500);
+          const finalAmount = rawAmount > 50 ? (rawAmount / 100) : rawAmount;
+          tx = {
+            id: txId,
+            xpagTxId: atomoCheck.hash || String(atomoCheck.id),
+            amount: finalAmount,
+            status: (atomoCheck.payment_status || atomoCheck.status || 'pending').toLowerCase(),
+            paidAt: atomoCheck.paid_at || null,
+            campaignId: 1
+          };
+          transactions.set(txId, tx);
+          if (tx.xpagTxId) transactions.set(tx.xpagTxId, tx);
+        }
+      } catch (err) { }
+    }
+
     if (!tx) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Transação não encontrada' }));
       return;
+    }
+
+    // Se estiver pendente e o gateway for AtomoPay, checa ativamente na API da AtomoPay em tempo real
+    if (tx.status !== 'paid' && GATEWAY_PROVIDER === 'atomopay' && (tx.xpagTxId || tx.id)) {
+      try {
+        const atomoCheck = await getAtomopayTransactionStatus(tx.xpagTxId || tx.id);
+        const atomoStatus = (atomoCheck?.payment_status || atomoCheck?.status || '').toLowerCase();
+        if (atomoStatus === 'paid' || atomoStatus === 'completed' || atomoStatus === 'approved' || atomoStatus === 'settled') {
+          tx.status = 'paid';
+          tx.paidAt = atomoCheck.paid_at || new Date().toISOString();
+
+          const campId = tx.campaignId || 1;
+          const camps = getCampaigns();
+          const campaign = camps.find(c => c.id === campId) || camps[0];
+          if (campaign) {
+            campaign.collectedValue = (campaign.collectedValue || 0) + tx.amount;
+            campaign.donorsCount = (campaign.donorsCount || 0) + 1;
+            campaign.collectedPercentValue = Math.min(
+              100,
+              Number(((campaign.collectedValue / campaign.goal) * 100).toFixed(1))
+            );
+            saveCampaigns();
+            console.log(`🎉 Vaquinha "${campaign.title}" atualizada via AtomoPay Polling! Arrecadado: R$ ${campaign.collectedValue}`);
+          }
+        }
+      } catch (err) {
+        console.warn('Aviso no polling AtomoPay:', err.message);
+      }
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -946,11 +995,11 @@ const server = http.createServer(async (req, res) => {
               'Content-Length': Buffer.byteLength(simData)
             },
             timeout: 5000
-          }, () => {});
-          simReq.on('error', () => {});
+          }, () => { });
+          simReq.on('error', () => { });
           simReq.write(simData);
           simReq.end();
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (tx.status !== 'paid') {
