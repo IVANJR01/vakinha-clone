@@ -2,10 +2,26 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Em destaque | Vaquinhas online - Vakinha (Clone)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Vaquinhas online</title>
   <meta name="description" content="Milhares de pessoas arrecadam mais no Vakinha. Crie sua vaquinha grátis e conte com milhões de doadores para ajudar sua causa." />
   <link rel="icon" href="https://static.vakinha.com.br/static/v4/favicon.ico" type="image/x-icon" />
+
+  <!-- Metatags Open Graph para WhatsApp e Redes Sociais -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://www.vkinhaglobal.online/" />
+  <meta property="og:title" content="Vaquinhas online" />
+  <meta property="og:description" content="Milhares de pessoas arrecadam mais no Vakinha. Crie sua vaquinha grátis e conte com milhões de doadores para ajudar sua causa." />
+  <meta property="og:image" content="https://static.vakinha.com.br/static/v4/SELO.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:site_name" content="Vaquinhas online" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Vaquinhas online" />
+  <meta name="twitter:description" content="Milhares de pessoas arrecadam mais no Vakinha. Crie sua vaquinha grátis e conte com milhões de doadores para ajudar sua causa." />
+  <meta name="twitter:image" content="https://static.vakinha.com.br/static/v4/SELO.png" />
 
   <!-- Google Fonts: Lato & Montserrat -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -212,6 +228,7 @@
   <!-- Modal de Doação / Checkout Seguro Vakinha -->
   <div class="modal-overlay" id="donationModal">
     <div class="modal-content vizionpay-checkout-modal" style="max-width:540px;">
+      <div class="modal-mobile-handle" aria-hidden="true"></div>
       <button class="modal-close-btn" id="donationModalCloseBtn" aria-label="Fechar">✕</button>
       
       <!-- Cabeçalho Oficial Vakinha -->
@@ -266,6 +283,8 @@
                 min="1" 
                 step="1" 
                 value="25" 
+                inputmode="numeric"
+                pattern="[0-9]*"
                 placeholder="Outro valor (qualquer quantia a partir de R$ 1)..."
               />
             </div>
@@ -323,6 +342,18 @@
               <div id="pixOpenValueHint" style="font-size:12px; color:#10b981; font-weight:600; margin-top:5px; line-height:1.4;">
                 ✨ Pix de valor aberto: você pode pagar este valor ou definir qualquer quantia no seu app bancário!
               </div>
+            </div>
+
+            <!-- Botão Principal de Alta Conversão Mobile/Desktop -->
+            <div class="pix-main-action-wrap">
+              <button type="button" class="btn-copy-pix-cta" id="copyPixBtnCta">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span id="copyPixBtnText">COPIAR CÓDIGO PIX</span>
+              </button>
+              <div class="pix-cta-subtext">Toque no botão verde acima para copiar o código e pagar no seu banco</div>
             </div>
 
             <!-- QR Code Real -->

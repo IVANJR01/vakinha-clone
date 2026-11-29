@@ -587,33 +587,70 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Copiar Chave Pix Copia e Cola
-  const copyPixBtn = document.getElementById('copyPixBtn');
-  if (copyPixBtn) {
-    copyPixBtn.addEventListener('click', () => {
-      const input = document.getElementById('pixKeyInput');
-      input.select();
-      navigator.clipboard.writeText(input.value);
-      copyPixBtn.classList.add('copied');
-      copyPixBtn.innerHTML = `
+  // Copiar Chave Pix Copia e Cola (Suporte unificado Mobile & Desktop)
+  const executeCopyPix = () => {
+    const input = document.getElementById('pixKeyInput');
+    if (!input || !input.value) return;
+
+    input.select();
+    input.setSelectionRange(0, 99999);
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).catch(() => {
+        document.execCommand('copy');
+      });
+    } else {
+      document.execCommand('copy');
+    }
+
+    try { navigator.vibrate?.(50); } catch (e) {}
+
+    const btnCta = document.getElementById('copyPixBtnCta');
+    const btnText = document.getElementById('copyPixBtnText');
+    if (btnCta) {
+      btnCta.classList.add('copied');
+      if (btnText) btnText.textContent = '✅ CÓDIGO COPIADO! ABRA SEU BANCO';
+    }
+
+    const btnCopy = document.getElementById('copyPixBtn');
+    if (btnCopy) {
+      btnCopy.classList.add('copied');
+      btnCopy.innerHTML = `
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <polyline points="20 6 9 17 4 12"></polyline>
         </svg>
         <span>Copiado!</span>
       `;
-      showToast('Chave Pix Copia e Cola copiada! 💰', 'success');
+    }
 
-      setTimeout(() => {
-        copyPixBtn.classList.remove('copied');
-        copyPixBtn.innerHTML = `
+    showToast('Código Pix copiado! Abra o app do seu banco e escolha Pix Copia e Cola 💰', 'success');
+
+    setTimeout(() => {
+      if (btnCta) {
+        btnCta.classList.remove('copied');
+        if (btnText) btnText.textContent = 'COPIAR CÓDIGO PIX';
+      }
+      if (btnCopy) {
+        btnCopy.classList.remove('copied');
+        btnCopy.innerHTML = `
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
           </svg>
           <span>Copiar</span>
         `;
-      }, 3000);
-    });
+      }
+    }, 4000);
+  };
+
+  const copyPixBtn = document.getElementById('copyPixBtn');
+  if (copyPixBtn) {
+    copyPixBtn.addEventListener('click', executeCopyPix);
+  }
+
+  const copyPixBtnCta = document.getElementById('copyPixBtnCta');
+  if (copyPixBtnCta) {
+    copyPixBtnCta.addEventListener('click', executeCopyPix);
   }
 
   // Voltar da tela de QR Code para a Etapa 1
