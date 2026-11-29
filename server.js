@@ -284,9 +284,10 @@ async function createAtomopayPixCharge({ amount, identifier, payer, postbackUrl 
         res.on('end', () => {
           try {
             const parsed = JSON.parse(data);
-            if ((res.statusCode === 200 || res.statusCode === 201) && parsed.success && parsed.data) {
-              console.log('✅ Cobrança Pix gerada na AtomoPay com sucesso!');
-              resolve(parsed.data);
+            const txData = parsed.data || parsed;
+            if ((res.statusCode === 200 || res.statusCode === 201) && (txData.pix || txData.hash || txData.id)) {
+              console.log(`✅ Cobrança Pix gerada na AtomoPay com sucesso! Hash: ${txData.hash || txData.id}`);
+              resolve(txData);
             } else {
               console.warn(`⚠️ AtomoPay API (código ${res.statusCode}):`, parsed.message || parsed.error || data);
               resolve(null);
@@ -758,16 +759,49 @@ const server = http.createServer(async (req, res) => {
         }
       } else if (GATEWAY_PROVIDER === 'atomopay' && ATOMOPAY_API_TOKEN) {
         activeGateway = 'AtomoPay Oficial';
-        receiverName = 'ATOMOPAY PAGAMENTOS LTDA';
-        checkoutUrl = process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee';
-        isCheckoutDirect = true;
-        pixCopiaECola = checkoutUrl;
-        qrCodeDataUrl = await QRCode.toDataURL(checkoutUrl, {
-          errorCorrectionLevel: 'M',
-          margin: 2,
-          width: 320,
-          color: { dark: '#0f172a', light: '#ffffff' }
+        receiverName = 'Vakinha';
+        isCheckoutDirect = false;
+
+        const postbackUrl = `http://${req.headers.host}/api/atomopay/webhook`;
+        const atomoCharge = await createAtomopayPixCharge({
+          amount: Number(amount),
+          identifier: txId,
+          payer,
+          postbackUrl
         });
+
+        if (atomoCharge && atomoCharge.pix && (atomoCharge.pix.pix_qr_code || atomoCharge.pix.pix_url)) {
+          pixCopiaECola = atomoCharge.pix.pix_qr_code || atomoCharge.pix.pix_url;
+          xpagTxId = atomoCharge.hash || String(atomoCharge.id);
+          checkoutUrl = atomoCharge.offer?.url || process.env.ATOMOPAY_CHECKOUT_URL || '';
+
+          if (atomoCharge.pix.qr_code_base64 && atomoCharge.pix.qr_code_base64.startsWith('data:')) {
+            qrCodeDataUrl = atomoCharge.pix.qr_code_base64;
+          } else {
+            qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
+              errorCorrectionLevel: 'M',
+              margin: 2,
+              width: 320,
+              color: { dark: '#0f172a', light: '#ffffff' }
+            });
+          }
+          console.log(`✅ Pix AtomoPay emitido diretamente com sucesso para R$ ${amount}! Hash: ${xpagTxId}`);
+        } else {
+          // Fallback seguro caso haja instabilidade
+          pixCopiaECola = generatePixPayload({
+            amount: Number(amount),
+            name: 'VAKINHA MEIO PAGAMENTO',
+            city: 'SAO PAULO',
+            txId,
+            openValue: isOpenValue
+          });
+          qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
+            errorCorrectionLevel: 'M',
+            margin: 2,
+            width: 320,
+            color: { dark: '#0f172a', light: '#ffffff' }
+          });
+        }
       } else {
         // Fallback VizzionPay
         activeGateway = 'VizzionPay Oficial';
@@ -1008,10 +1042,10 @@ const server = http.createServer(async (req, res) => {
       }
 
       // 2. Suporte a AtomoPay Postback
-      if (body.transaction_hash) {
-        const txHash = body.transaction_hash;
-        const status = (body.status || '').toLowerCase();
-        const rawAmount = Number(body.amount || 0);
+      if (body.transaction_hash || body.hash || body.transaction || (body.event === 'transaction' && body.id)) {
+        const txHash = body.transaction_hash || body.hash || body.transaction || String(body.id);
+        const status = (body.status || body.payment_status || '').toLowerCase();
+        const rawAmount = Number(body.amount || body.amount_total || 0);
         const amount = rawAmount > 500 ? (rawAmount / 100) : rawAmount; // converter centavos se necessário
 
         console.log(`[Webhook AtomoPay] Transação: ${txHash} | Status: ${status} | Valor: R$ ${amount}`);
@@ -1019,14 +1053,14 @@ const server = http.createServer(async (req, res) => {
         let tx = transactions.get(txHash);
         if (!tx) {
           for (const [k, v] of transactions.entries()) {
-            if (v.id === txHash || v.checkoutUrl?.includes(txHash)) {
+            if (v.id === txHash || v.xpagTxId === txHash || v.checkoutUrl?.includes(txHash)) {
               tx = v;
               break;
             }
           }
         }
 
-        if (status === 'paid' || status === 'completed') {
+        if (status === 'paid' || status === 'completed' || status === 'approved' || status === 'settled') {
           if (tx) {
             tx.status = 'paid';
             tx.paidAt = body.paid_at || new Date().toISOString();
