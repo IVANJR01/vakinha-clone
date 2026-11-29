@@ -740,7 +740,7 @@ function readJsonBody(req) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+async function requestHandler(req, res) {
   // CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -1466,10 +1466,13 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': contentType });
     fs.createReadStream(filePath).pipe(res);
   });
-});
+}
 
-// Exporta o servidor para deploy Serverless (Vercel)
-module.exports = server;
+const server = http.createServer(requestHandler);
+
+// Exporta o requestHandler e o servidor para deploy Serverless (Vercel)
+module.exports = requestHandler;
+module.exports.server = server;
 
 // Inicialização com verificação das credenciais
 if (require.main === module) {

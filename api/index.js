@@ -1,5 +1,5 @@
-const server = require('../server');
+const requestHandler = require('../server');
 
-module.exports = (req, res) => {
-  server.emit('request', req, res);
+module.exports = async (req, res) => {
+  return requestHandler(req, res);
 };
