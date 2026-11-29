@@ -698,12 +698,12 @@ const server = http.createServer(async (req, res) => {
       let isCheckoutDirect = false;
       let checkoutUrl = '';
       let offerCode = '';
-      let receiverName = 'XPAG PAGAMENTOS LTDA';
+      let receiverName = 'Vakinha';
       let xpagTxId = null;
 
       if (GATEWAY_PROVIDER === 'xpag' && XPAG_CLIENT_ID && XPAG_CLIENT_SECRET) {
         activeGateway = 'XPag Oficial';
-        receiverName = 'XPAG PAGAMENTOS LTDA';
+        receiverName = 'Vakinha';
 
         // 1. Emissão de Pix Oficial via XPag Cashin
         const webhookUrl = `http://${req.headers.host}/api/xpag/webhook`;
@@ -733,7 +733,7 @@ const server = http.createServer(async (req, res) => {
           // Fallback seguro caso haja instabilidade
           pixCopiaECola = generatePixPayload({
             amount: Number(amount),
-            name: 'XPAG PAGAMENTOS',
+            name: 'VAKINHA MEIO PAGAMENTO',
             city: 'SAO PAULO',
             txId
           });

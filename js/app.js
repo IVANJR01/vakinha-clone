@@ -559,27 +559,6 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('vizionpayQrCodeImg').src = data.qrCodeDataUrl;
         document.getElementById('pixKeyInput').value = data.pixCopiaECola;
 
-        // Atualiza link e texto do botão de checkout se houver
-        const btnOpenDirect = document.getElementById('btnOpenVizionpayDirect');
-        if (btnOpenDirect) {
-          if (data.checkoutUrl) {
-            btnOpenDirect.href = data.checkoutUrl;
-            btnOpenDirect.style.display = 'flex';
-            const spanText = btnOpenDirect.querySelector('span');
-            if (spanText) {
-              spanText.textContent = `Pagar ${formatCurrency(amount)} no Checkout Oficial ${data.gateway || 'XPag'}`;
-            }
-          } else {
-            btnOpenDirect.style.display = 'none';
-          }
-        }
-
-        // Atualiza selo institucional
-        const badge = document.getElementById('paymentGatewayBadge');
-        if (badge && data.receiverName) {
-          badge.innerHTML = `🛡️ Pix instantâneo oficial processado por <strong>${data.receiverName}</strong>`;
-        }
-
         const statusText = document.getElementById('vizionpayStatusText');
         if (statusText) statusText.textContent = 'Aguardando pagamento no app do seu banco...';
 
