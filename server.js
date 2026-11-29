@@ -90,27 +90,45 @@ function generateValidCPF() {
 // INTEGRAÇÃO STRIPE PIX (https://stripe.com)
 // ==========================================
 
-async function createStripePixCharge({ amount, identifier, payer }) {
+async function createStripePixCharge({ amount, identifier, payer, returnUrl = 'http://localhost:3000/' }) {
   if (!stripeClient) return null;
   try {
     const amountInCents = Math.round(Number(amount) * 100);
-    const paymentIntent = await stripeClient.paymentIntents.create({
-      amount: amountInCents,
-      currency: 'brl',
-      payment_method_types: ['pix'],
-      payment_method_data: {
-        type: 'pix'
-      },
-      confirm: true,
-      description: `Doacao Vakinha Online - ${identifier}`,
-      metadata: {
-        identifier,
-        payerName: payer?.name || 'Apoiador Vakinha',
-        payerEmail: payer?.email || 'doacao@vakinha.com.br'
-      }
-    });
+    let paymentIntent = null;
 
-    if (paymentIntent.next_action?.pix_display_qr_code) {
+    // Tentativa 1: API moderna Stripe com payment_method_data pix e return_url
+    try {
+      paymentIntent = await stripeClient.paymentIntents.create({
+        amount: amountInCents,
+        currency: 'brl',
+        payment_method_data: { type: 'pix' },
+        confirm: true,
+        return_url: returnUrl,
+        description: `Doacao Vakinha Online - ${identifier}`,
+        metadata: {
+          identifier,
+          payerName: payer?.name || 'Apoiador Vakinha',
+          payerEmail: payer?.email || 'doacao@vakinha.com.br'
+        }
+      });
+    } catch (modernErr) {
+      // Tentativa 2: Modo com payment_method_types explícito
+      paymentIntent = await stripeClient.paymentIntents.create({
+        amount: amountInCents,
+        currency: 'brl',
+        payment_method_types: ['pix'],
+        payment_method_data: { type: 'pix' },
+        confirm: true,
+        description: `Doacao Vakinha Online - ${identifier}`,
+        metadata: {
+          identifier,
+          payerName: payer?.name || 'Apoiador Vakinha',
+          payerEmail: payer?.email || 'doacao@vakinha.com.br'
+        }
+      });
+    }
+
+    if (paymentIntent?.next_action?.pix_display_qr_code) {
       const pixData = paymentIntent.next_action.pix_display_qr_code;
       return {
         id: paymentIntent.id,
