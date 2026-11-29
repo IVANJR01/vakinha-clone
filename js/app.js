@@ -515,13 +515,13 @@ document.addEventListener('DOMContentLoaded', () => {
     btnProceedVizionpay.addEventListener('click', async () => {
       let amount = selectedDonationAmount > 0 ? selectedDonationAmount : 25;
 
-      if (amount < 5) {
-        showToast('O valor mínimo para doação é de R$ 5,00', 'warning');
-        selectedDonationAmount = 5;
-        document.getElementById('customAmountInput').value = '5';
-        updateAmountDisplays(5);
+      if (amount < 1) {
+        showToast('O valor mínimo para doação é de R$ 1,00', 'warning');
+        selectedDonationAmount = 1;
+        document.getElementById('customAmountInput').value = '1';
+        updateAmountDisplays(1);
         document.querySelectorAll('.donation-preset-btn').forEach(b => {
-          b.classList.toggle('active', b.dataset.val === '5');
+          b.classList.toggle('active', b.dataset.val === '1');
         });
         return;
       }
@@ -537,6 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
           body: JSON.stringify({
             campaignId: currentDonationCampaign ? currentDonationCampaign.id : null,
             amount: amount,
+            openValue: true,
             payer: {
               name: 'Apoiador Anônimo',
               email: 'contato@vakinha.com.br',
@@ -558,6 +559,11 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('vizionpayCheckoutAmount').textContent = formatCurrency(amount);
         document.getElementById('vizionpayQrCodeImg').src = data.qrCodeDataUrl;
         document.getElementById('pixKeyInput').value = data.pixCopiaECola;
+
+        const openValueHint = document.getElementById('pixOpenValueHint');
+        if (openValueHint) {
+          openValueHint.style.display = data.openValue ? 'block' : 'none';
+        }
 
         const statusText = document.getElementById('vizionpayStatusText');
         if (statusText) statusText.textContent = 'Aguardando pagamento no app do seu banco...';

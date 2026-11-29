@@ -53,6 +53,7 @@ function getVizzionpayCheckoutUrl(amount) {
 const PIX_KEY = process.env.PIX_KEY || 'doacao@vakinha.com.br';
 const PIX_RECEIVER_NAME = process.env.PIX_RECEIVER_NAME || 'VAKINHA PLATAFORMA';
 const PIX_CITY = process.env.PIX_CITY || 'PORTO ALEGRE';
+const PIX_OPEN_VALUE = (process.env.PIX_OPEN_VALUE || 'true').toLowerCase() === 'true';
 
 // Memória de transações para o checkout
 const transactions = new Map();
@@ -77,20 +78,26 @@ function generateValidCPF() {
 // INTEGRAÇÃO XPAG (https://api.xpag.global)
 // ==========================================
 
-async function createXpagPixCharge({ amount, identifier, payer, webhookUrl }) {
+async function createXpagPixCharge({ amount, identifier, payer, webhookUrl, openValue = false }) {
   if (!XPAG_CLIENT_ID || !XPAG_CLIENT_SECRET) return null;
 
   return new Promise((resolve) => {
     try {
-      const postData = JSON.stringify({
+      const payloadObj = {
         currency: 'BRL',
-        amount: Number(amount),
         name: payer?.name || "Apoiador Vakinha",
         document: (payer?.cpf && payer.cpf.replace(/\D/g, '').length === 11) ? payer.cpf.replace(/\D/g, '') : generateValidCPF(),
         description: "Doacao Vakinha Online",
         external_id: identifier,
         webhook_url: webhookUrl
-      });
+      };
+
+      // Se NÃO for valor aberto, envia o amount. Se for valor aberto, a XPag exige NÃO enviar amount
+      if (!openValue && amount && Number(amount) > 0) {
+        payloadObj.amount = Number(amount);
+      }
+
+      const postData = JSON.stringify(payloadObj);
 
       const u = new URL(XPAG_API_URL);
       const req = https.request({
@@ -581,11 +588,10 @@ function computeCRC16(payload) {
 }
 
 // Gerador de Pix Copia e Cola EMV Padrão Banco Central do Brasil
-function generatePixPayload({ key = PIX_KEY, amount, name = PIX_RECEIVER_NAME, city = PIX_CITY, txId = '***' }) {
+function generatePixPayload({ key = PIX_KEY, amount, name = PIX_RECEIVER_NAME, city = PIX_CITY, txId = '***', openValue = false }) {
   const cleanName = (name || 'VAKINHA PLATAFORMA').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().slice(0, 25);
   const cleanCity = (city || 'PORTO ALEGRE').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().slice(0, 15);
   const cleanKey = (key || 'doacao@vakinha.com.br').trim();
-  const formattedAmount = Number(amount).toFixed(2);
 
   const formatField = (id, val) => {
     const len = String(val.length).padStart(2, '0');
@@ -598,7 +604,10 @@ function generatePixPayload({ key = PIX_KEY, amount, name = PIX_RECEIVER_NAME, c
 
   const mcc = formatField('52', '0000');
   const currency = formatField('53', '986'); // BRL
-  const amt = formatField('54', formattedAmount);
+  
+  // Se for valor aberto (openValue = true ou amount ausente/zero), NÃO inclui o campo 54.
+  // Pelo padrão oficial do BACEN, sem o campo 54 o pagador pode pagar QUALQUER valor no app do banco!
+  const amt = (!openValue && amount && Number(amount) > 0) ? formatField('54', Number(amount).toFixed(2)) : '';
   const country = formatField('58', 'BR');
   const merName = formatField('59', cleanName);
   const merCity = formatField('60', cleanCity);
@@ -681,6 +690,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const data = await readJsonBody(req);
       const { campaignId, amount, payer, method = 'pix' } = data;
+      const isOpenValue = data.openValue !== undefined ? Boolean(data.openValue) : PIX_OPEN_VALUE;
 
       if (!amount || Number(amount) < 1) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -711,7 +721,8 @@ const server = http.createServer(async (req, res) => {
           amount: Number(amount),
           identifier: txId,
           payer,
-          webhookUrl
+          webhookUrl,
+          openValue: isOpenValue
         });
 
         if (xpagPix && (xpagPix.copyPaste || xpagPix.copy_paste || xpagPix.code)) {
@@ -735,7 +746,8 @@ const server = http.createServer(async (req, res) => {
             amount: Number(amount),
             name: 'VAKINHA MEIO PAGAMENTO',
             city: 'SAO PAULO',
-            txId
+            txId,
+            openValue: isOpenValue
           });
           qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
             errorCorrectionLevel: 'M',
@@ -807,6 +819,7 @@ const server = http.createServer(async (req, res) => {
         transactionId: txId,
         xpagTxId,
         amount: Number(amount),
+        openValue: isOpenValue,
         method,
         status: 'pending',
         checkoutUrl,
