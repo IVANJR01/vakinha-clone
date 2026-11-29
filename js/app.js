@@ -559,8 +559,23 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('vizionpayQrCodeImg').src = data.qrCodeDataUrl;
         document.getElementById('pixKeyInput').value = data.pixCopiaECola;
 
+        // Atualiza link e texto do botão de checkout direto
+        const btnOpenDirect = document.getElementById('btnOpenVizionpayDirect');
+        if (btnOpenDirect) {
+          if (data.checkoutUrl) {
+            btnOpenDirect.href = data.checkoutUrl;
+            btnOpenDirect.style.display = 'flex';
+            const spanText = btnOpenDirect.querySelector('span');
+            if (spanText) {
+              spanText.textContent = `Pagar ${formatCurrency(amount)} no Checkout Oficial VizzionPay`;
+            }
+          } else {
+            btnOpenDirect.style.display = 'none';
+          }
+        }
+
         const statusText = document.getElementById('vizionpayStatusText');
-        if (statusText) statusText.textContent = 'Aguardando pagamento no app do seu banco...';
+        if (statusText) statusText.textContent = 'Aguardando pagamento no app do seu banco ou na VizzionPay...';
 
         // Alterna para tela de QR Code
         document.getElementById('vizionpayStep1').style.display = 'none';
@@ -570,7 +585,7 @@ document.addEventListener('DOMContentLoaded', () => {
         startVizionpayCountdown();
         startStatusPolling(data.transactionId);
 
-        showToast('Código Pix gerado com sucesso! Escaneie o QR Code.', 'info');
+        showToast('Doação pronta! Pague no Checkout Oficial ou escaneie o QR Code.', 'success');
       } catch (err) {
         console.error('Erro no checkout:', err);
         showToast('Erro ao gerar código Pix. Tente novamente.', 'error');

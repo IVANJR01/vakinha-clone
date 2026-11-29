@@ -1276,6 +1276,43 @@ body {
   font-weight: 500;
 }
 
+.btn-vizionpay-direct {
+  width: 100%;
+  box-sizing: border-box;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff !important;
+  text-decoration: none;
+  border-radius: 10px;
+  padding: 13px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+  transition: all 0.2s ease;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.btn-vizionpay-direct:hover {
+  background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.45);
+  color: #ffffff !important;
+}
+
+.btn-vizionpay-direct:active {
+  transform: translateY(0);
+}
+
+.btn-vizionpay-direct svg {
+  stroke: #ffffff;
+  flex-shrink: 0;
+}
+
 .vizionpay-footer-info {
   margin-top: 14px;
   text-align: center;
