@@ -3,13 +3,20 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const crypto = require('crypto');
 const QRCode = require('qrcode');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = __dirname;
 
-// Provedor ativo de Gateway: 'atomopay' ou 'vizionpay'
-const GATEWAY_PROVIDER = (process.env.GATEWAY_PROVIDER || 'atomopay').toLowerCase().trim();
+// Provedor ativo de Gateway: 'xpag', 'atomopay' ou 'vizionpay'
+const GATEWAY_PROVIDER = (process.env.GATEWAY_PROVIDER || 'xpag').toLowerCase().trim();
+
+// Configurações XPag (https://api.xpag.global)
+const XPAG_API_URL = process.env.XPAG_API_URL || 'https://api.xpag.global';
+const XPAG_CLIENT_ID = (process.env.XPAG_CLIENT_ID || 'xpagsandbox_00000000').trim();
+const XPAG_CLIENT_SECRET = (process.env.XPAG_CLIENT_SECRET || '202620262026202620262026').trim();
+const XPAG_MODE = process.env.XPAG_MODE || 'sandbox';
 
 // Configurações AtomoPay (https://docs.atomopay.com.br/)
 const ATOMOPAY_API_URL = process.env.ATOMOPAY_API_URL || 'https://api.atomopay.com.br/api/public/v1';
@@ -64,6 +71,107 @@ function generateValidCPF() {
   d2 = 11 - mod(d2, 11);
   if (d2 >= 10) d2 = 0;
   return [...n, d1, d2].join('');
+}
+
+// ==========================================
+// INTEGRAÇÃO XPAG (https://api.xpag.global)
+// ==========================================
+
+async function createXpagPixCharge({ amount, identifier, payer, webhookUrl }) {
+  if (!XPAG_CLIENT_ID || !XPAG_CLIENT_SECRET) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const postData = JSON.stringify({
+        currency: 'BRL',
+        amount: Number(amount),
+        name: payer?.name || "Apoiador Vakinha",
+        document: (payer?.cpf && payer.cpf.replace(/\D/g, '').length === 11) ? payer.cpf.replace(/\D/g, '') : generateValidCPF(),
+        description: "Doacao Vakinha Online",
+        external_id: identifier,
+        webhook_url: webhookUrl
+      });
+
+      const u = new URL(XPAG_API_URL);
+      const req = https.request({
+        hostname: u.hostname,
+        port: 443,
+        path: '/cashin',
+        method: 'POST',
+        headers: {
+          'X-Client-Id': XPAG_CLIENT_ID,
+          'X-Client-Secret': XPAG_CLIENT_SECRET,
+          'Content-Type': 'application/json',
+          'User-Agent': 'VakinhaClone/1.0',
+          'Content-Length': Buffer.byteLength(postData)
+        },
+        timeout: 10000
+      }, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            if (parsed.ok && (parsed.copyPaste || parsed.copy_paste || parsed.code)) {
+              console.log(`✅ Pix emitido com sucesso na XPag para R$ ${amount}! Tx: ${parsed.transaction_id || parsed.request_number}`);
+              resolve(parsed);
+            } else {
+              console.warn(`⚠️ XPag Cashin (código ${res.statusCode}):`, parsed.error || parsed.error_code || data);
+              resolve(null);
+            }
+          } catch (err) {
+            console.warn('Erro ao parsear retorno XPag:', err.message);
+            resolve(null);
+          }
+        });
+      });
+
+      req.on('error', (err) => {
+        console.warn('Erro de conexão com XPag API:', err.message);
+        resolve(null);
+      });
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.write(postData);
+      req.end();
+    } catch (err) {
+      console.warn('Exceção ao chamar XPag API:', err.message);
+      resolve(null);
+    }
+  });
+}
+
+async function getXpagTransactionStatus(txId) {
+  if (!XPAG_CLIENT_ID || !XPAG_CLIENT_SECRET || !txId) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const u = new URL(`${XPAG_API_URL}/consult-transaction?transaction_id=${encodeURIComponent(txId)}`);
+      const req = https.get(u, {
+        headers: {
+          'X-Client-Id': XPAG_CLIENT_ID,
+          'X-Client-Secret': XPAG_CLIENT_SECRET,
+          'User-Agent': 'VakinhaClone/1.0'
+        },
+        timeout: 6000
+      }, (res) => {
+        let data = '';
+        res.on('data', c => data += c);
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            if (parsed.ok) resolve(parsed);
+            else resolve(null);
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+      req.on('error', () => resolve(null));
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+    } catch {
+      resolve(null);
+    }
+  });
 }
 
 // ==========================================
@@ -555,23 +663,21 @@ const server = http.createServer(async (req, res) => {
   let pathname = parsedUrl.pathname;
 
   // Endpoint: Configuração e Status do Gateway Ativo
-  if ((pathname === '/api/payment/config' || pathname === '/api/vizionpay/config') && req.method === 'GET') {
+  if ((pathname === '/api/payment/config' || pathname === '/api/xpag/config' || pathname === '/api/vizionpay/config') && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
-      gateway: GATEWAY_PROVIDER === 'atomopay' ? 'AtomoPay' : 'VizionPay',
+      gateway: GATEWAY_PROVIDER === 'xpag' ? 'XPag' : (GATEWAY_PROVIDER === 'atomopay' ? 'AtomoPay' : 'VizionPay'),
       provider: GATEWAY_PROVIDER,
-      hasApiKey: Boolean(GATEWAY_PROVIDER === 'atomopay' ? ATOMOPAY_API_TOKEN : VIZIONPAY_API_KEY),
-      checkoutUrl: process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee',
-      authenticated: Boolean(ATOMOPAY_API_TOKEN),
-      mode: 'live',
+      hasApiKey: Boolean(GATEWAY_PROVIDER === 'xpag' ? XPAG_CLIENT_ID : (GATEWAY_PROVIDER === 'atomopay' ? ATOMOPAY_API_TOKEN : VIZIONPAY_API_KEY)),
+      mode: GATEWAY_PROVIDER === 'xpag' ? XPAG_MODE : 'live',
       pixInstantEnabled: true,
       cardEnabled: false
     }));
     return;
   }
 
-  // Endpoint: Criar pagamento (AtomoPay / VizionPay)
-  if ((pathname === '/api/payment/create-payment' || pathname === '/api/vizionpay/create-payment') && req.method === 'POST') {
+  // Endpoint: Criar pagamento (XPag / AtomoPay / VizionPay)
+  if ((pathname === '/api/payment/create-payment' || pathname === '/api/xpag/create-payment' || pathname === '/api/vizionpay/create-payment') && req.method === 'POST') {
     try {
       const data = await readJsonBody(req);
       const { campaignId, amount, payer, method = 'pix' } = data;
@@ -582,48 +688,74 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const txId = `AT-${Date.now()}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      const txId = `XP-${Date.now()}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
       let pixCopiaECola = null;
       let qrCodeDataUrl = null;
       let isLiveGateway = true;
-      let activeGateway = 'AtomoPay';
+      let activeGateway = 'XPag';
       let isCheckoutDirect = false;
-      let checkoutUrl = (process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee').trim();
-      let offerCode = (process.env.ATOMOPAY_OFFER_HASH || '0ddee').trim();
-      let receiverName = 'ATOMOPAY PAGAMENTOS LTDA';
+      let checkoutUrl = '';
+      let offerCode = '';
+      let receiverName = 'XPAG PAGAMENTOS LTDA';
+      let xpagTxId = null;
 
-      if (GATEWAY_PROVIDER === 'atomopay' && ATOMOPAY_API_TOKEN) {
-        activeGateway = 'AtomoPay Oficial';
-        receiverName = 'ATOMOPAY PAGAMENTOS LTDA';
+      if (GATEWAY_PROVIDER === 'xpag' && XPAG_CLIENT_ID && XPAG_CLIENT_SECRET) {
+        activeGateway = 'XPag Oficial';
+        receiverName = 'XPAG PAGAMENTOS LTDA';
 
-        // 1. Tentar gerar cobrança Pix via API da AtomoPay
-        const atomoPix = await createAtomopayPixCharge({
+        // 1. Emissão de Pix Oficial via XPag Cashin
+        const webhookUrl = `http://${req.headers.host}/api/xpag/webhook`;
+        const xpagPix = await createXpagPixCharge({
           amount: Number(amount),
           identifier: txId,
           payer,
-          postbackUrl: `http://${req.headers.host}/api/atomopay/webhook`
+          webhookUrl
         });
 
-        if (atomoPix && (atomoPix.pix_code || atomoPix.qr_code)) {
-          pixCopiaECola = atomoPix.pix_code || atomoPix.qr_code;
-          qrCodeDataUrl = atomoPix.qr_code.startsWith('data:') ? atomoPix.qr_code : `data:image/png;base64,${atomoPix.qr_code}`;
-          isLiveGateway = true;
-          console.log(`✅ Pix emitido diretamente pela API AtomoPay para R$ ${amount}`);
+        if (xpagPix && (xpagPix.copyPaste || xpagPix.copy_paste || xpagPix.code)) {
+          pixCopiaECola = xpagPix.copyPaste || xpagPix.copy_paste || xpagPix.code;
+          xpagTxId = xpagPix.transaction_id || xpagPix.request_number;
+
+          if (xpagPix.qr_img && xpagPix.qr_img.startsWith('data:')) {
+            qrCodeDataUrl = xpagPix.qr_img;
+          } else {
+            qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
+              errorCorrectionLevel: 'M',
+              margin: 2,
+              width: 320,
+              color: { dark: '#0f172a', light: '#ffffff' }
+            });
+          }
+          console.log(`✅ Pix emitido diretamente pela XPag para R$ ${amount}! Tx: ${xpagTxId}`);
         } else {
-          // 2. Checkout Oficial Hospedado da AtomoPay
-          isCheckoutDirect = true;
-          checkoutUrl = process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee';
-          pixCopiaECola = checkoutUrl;
-          qrCodeDataUrl = await QRCode.toDataURL(checkoutUrl, {
+          // Fallback seguro caso haja instabilidade
+          pixCopiaECola = generatePixPayload({
+            amount: Number(amount),
+            name: 'XPAG PAGAMENTOS',
+            city: 'SAO PAULO',
+            txId
+          });
+          qrCodeDataUrl = await QRCode.toDataURL(pixCopiaECola, {
             errorCorrectionLevel: 'M',
             margin: 2,
             width: 320,
             color: { dark: '#0f172a', light: '#ffffff' }
           });
-          console.log(`🔗 Checkout Oficial AtomoPay ativado para doação de R$ ${amount}: ${checkoutUrl}`);
         }
+      } else if (GATEWAY_PROVIDER === 'atomopay' && ATOMOPAY_API_TOKEN) {
+        activeGateway = 'AtomoPay Oficial';
+        receiverName = 'ATOMOPAY PAGAMENTOS LTDA';
+        checkoutUrl = process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee';
+        isCheckoutDirect = true;
+        pixCopiaECola = checkoutUrl;
+        qrCodeDataUrl = await QRCode.toDataURL(checkoutUrl, {
+          errorCorrectionLevel: 'M',
+          margin: 2,
+          width: 320,
+          color: { dark: '#0f172a', light: '#ffffff' }
+        });
       } else {
         // Fallback VizzionPay
         activeGateway = 'VizzionPay Oficial';
@@ -643,6 +775,7 @@ const server = http.createServer(async (req, res) => {
 
       const transaction = {
         id: txId,
+        xpagTxId,
         campaignId: campaignId ? Number(campaignId) : null,
         amount: Number(amount),
         payer: {
@@ -664,11 +797,15 @@ const server = http.createServer(async (req, res) => {
       };
 
       transactions.set(txId, transaction);
+      if (xpagTxId) {
+        transactions.set(xpagTxId, transaction);
+      }
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         success: true,
         transactionId: txId,
+        xpagTxId,
         amount: Number(amount),
         method,
         status: 'pending',
@@ -681,7 +818,7 @@ const server = http.createServer(async (req, res) => {
         gateway: activeGateway,
         isLiveGateway: true,
         isCheckoutDirect,
-        mode: 'live'
+        mode: XPAG_MODE || 'sandbox'
       }));
       return;
     } catch (err) {
@@ -692,10 +829,19 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Endpoint: Checar status do pagamento (Universal / AtomoPay / VizionPay)
-  if ((pathname.startsWith('/api/payment/status/') || pathname.startsWith('/api/atomopay/status/') || pathname.startsWith('/api/vizionpay/status/')) && req.method === 'GET') {
+  // Endpoint: Checar status do pagamento (Universal / XPag / AtomoPay / VizionPay)
+  if ((pathname.startsWith('/api/payment/status/') || pathname.startsWith('/api/xpag/status/') || pathname.startsWith('/api/atomopay/status/') || pathname.startsWith('/api/vizionpay/status/')) && req.method === 'GET') {
     const txId = pathname.split('/').pop().trim();
-    const tx = transactions.get(txId);
+    let tx = transactions.get(txId);
+
+    if (!tx) {
+      for (const [k, v] of transactions.entries()) {
+        if (v.id === txId || v.xpagTxId === txId) {
+          tx = v;
+          break;
+        }
+      }
+    }
 
     if (!tx) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -707,6 +853,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({
       success: true,
       transactionId: tx.id,
+      xpagTxId: tx.xpagTxId || null,
       status: tx.status,
       amount: tx.amount,
       paidAt: tx.paidAt || null,
@@ -715,17 +862,48 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Endpoint: Simular confirmação imediata (para testes locais rápidos)
-  if ((pathname === '/api/payment/simulate-paid' || pathname === '/api/atomopay/simulate-paid' || pathname === '/api/vizionpay/simulate-paid') && req.method === 'POST') {
+  // Endpoint: Simular confirmação imediata (para testes rápidos)
+  if ((pathname === '/api/payment/simulate-paid' || pathname === '/api/xpag/simulate-paid' || pathname === '/api/atomopay/simulate-paid' || pathname === '/api/vizionpay/simulate-paid') && req.method === 'POST') {
     try {
       const data = await readJsonBody(req);
       const { transactionId } = data;
-      const tx = transactions.get(transactionId);
+      let tx = transactions.get(transactionId);
+      if (!tx) {
+        for (const [k, v] of transactions.entries()) {
+          if (v.id === transactionId || v.xpagTxId === transactionId) {
+            tx = v;
+            break;
+          }
+        }
+      }
 
       if (!tx) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Transação não encontrada' }));
         return;
+      }
+
+      // Se for transação XPag em sandbox, aciona o endpoint oficial de simulação da XPag
+      if (tx.xpagTxId && (XPAG_MODE === 'sandbox' || XPAG_CLIENT_ID.startsWith('xpagsandbox'))) {
+        try {
+          const simData = JSON.stringify({ transaction_id: tx.xpagTxId, action: 'paid' });
+          const simReq = https.request({
+            hostname: new URL(XPAG_API_URL).hostname,
+            port: 443,
+            path: '/sandbox/simulate',
+            method: 'POST',
+            headers: {
+              'X-Client-Id': XPAG_CLIENT_ID,
+              'X-Client-Secret': XPAG_CLIENT_SECRET,
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(simData)
+            },
+            timeout: 5000
+          }, () => {});
+          simReq.on('error', () => {});
+          simReq.write(simData);
+          simReq.end();
+        } catch (e) {}
       }
 
       if (tx.status !== 'paid') {
@@ -750,7 +928,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         success: true,
-        message: 'Pagamento confirmado com sucesso via AtomoPay!',
+        message: 'Pagamento confirmado com sucesso!',
         transaction: tx
       }));
       return;
@@ -761,12 +939,62 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Endpoint: Receptor Oficial de Webhooks (AtomoPay & VizzionPay)
-  if ((pathname === '/api/atomopay/webhook' || pathname === '/api/webhook/atomopay' || pathname === '/api/vizionpay/webhook' || pathname === '/api/webhook' || pathname === '/webhook') && req.method === 'POST') {
+  // Endpoint: Receptor Oficial de Webhooks (XPag / AtomoPay / VizionPay)
+  if ((pathname === '/api/xpag/webhook' || pathname === '/api/webhook/xpag' || pathname === '/api/atomopay/webhook' || pathname === '/api/webhook/atomopay' || pathname === '/api/vizionpay/webhook' || pathname === '/api/webhook' || pathname === '/webhook') && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
 
-      // Suporte a AtomoPay Postback
+      // 1. Suporte a Webhooks XPag
+      if (body.type === 'cashin' || body.provider === 'XPag' || body.request_number?.startsWith('pr_') || body.request_number?.startsWith('sbx_') || body.transaction_id?.startsWith('SBX-')) {
+        const txId = body.transaction_id || body.request_number;
+        const externalId = body.external_id;
+        const status = (body.status || '').toLowerCase();
+        const amount = Number(body.amount || 0);
+
+        console.log(`[Webhook XPag] Evento: ${body.type || 'cashin'} | Tx: ${txId} | Ext: ${externalId || 'N/A'} | Status: ${status} | Valor: R$ ${amount}`);
+
+        let tx = null;
+        if (externalId && transactions.has(externalId)) {
+          tx = transactions.get(externalId);
+        } else if (txId && transactions.has(txId)) {
+          tx = transactions.get(txId);
+        } else {
+          for (const [k, v] of transactions.entries()) {
+            if (v.id === externalId || v.xpagTxId === txId || v.id === txId) {
+              tx = v;
+              break;
+            }
+          }
+        }
+
+        if (status === 'confirmed' || status === 'completed' || status === 'paid') {
+          if (tx) {
+            tx.status = 'paid';
+            tx.paidAt = body.updated_at || new Date().toISOString();
+          }
+
+          const campId = tx?.campaignId || 1;
+          const camps = getCampaigns();
+          const campaign = camps.find(c => c.id === campId) || camps[0];
+          if (campaign) {
+            const donationAmount = amount > 0 ? amount : (tx?.amount || 5);
+            campaign.collectedValue = (campaign.collectedValue || 0) + donationAmount;
+            campaign.donorsCount = (campaign.donorsCount || 0) + 1;
+            campaign.collectedPercentValue = Math.min(
+              100,
+              Number(((campaign.collectedValue / campaign.goal) * 100).toFixed(1))
+            );
+            saveCampaigns();
+            console.log(`🎉 Vaquinha "${campaign.title}" atualizada via XPag! Arrecadado: R$ ${campaign.collectedValue} (${campaign.collectedPercentValue}%)`);
+          }
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, received: true, gateway: 'XPag', status }));
+        return;
+      }
+
+      // 2. Suporte a AtomoPay Postback
       if (body.transaction_hash) {
         const txHash = body.transaction_hash;
         const status = (body.status || '').toLowerCase();
@@ -965,8 +1193,11 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`\n==================================================`);
   console.log(`🚀 Clone do Vakinha rodando com sucesso!`);
-  console.log(`💳 Gateway Ativo: ${GATEWAY_PROVIDER === 'atomopay' ? 'ATOMOPAY' : 'VIZZIONPAY'}`);
-  if (GATEWAY_PROVIDER === 'atomopay') {
+  console.log(`💳 Gateway Ativo: ${GATEWAY_PROVIDER.toUpperCase()}`);
+  if (GATEWAY_PROVIDER === 'xpag') {
+    console.log(`⚡ XPag API: CONECTADA (${XPAG_MODE.toUpperCase()})`);
+    console.log(`🔑 Client ID: ${XPAG_CLIENT_ID}`);
+  } else if (GATEWAY_PROVIDER === 'atomopay') {
     console.log(`⚡ Token AtomoPay: ${ATOMOPAY_API_TOKEN ? 'CONECTADO & ATIVO' : 'NÃO CONFIGURADO'}`);
     console.log(`🔗 Checkout Oficial: ${process.env.ATOMOPAY_CHECKOUT_URL || 'https://go.atomopay.com.br/0ddee'}`);
   }

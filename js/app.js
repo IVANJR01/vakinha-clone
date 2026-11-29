@@ -457,21 +457,21 @@ document.addEventListener('DOMContentLoaded', () => {
     vizionpayCountdownTimer = setInterval(updateTimer, 1000);
   };
 
-  // Polling de Status da VizionPay
+  // Polling de Status do Pagamento
   const startStatusPolling = (txId) => {
     clearInterval(vizionpayPollTimer);
     vizionpayPollTimer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/vizionpay/status/${txId}`);
+        const res = await fetch(`/api/payment/status/${txId}`);
         if (!res.ok) return;
         const data = await res.json();
-        if (data.status === 'paid') {
+        if (data.status === 'paid' || data.status === 'confirmed') {
           clearInterval(vizionpayPollTimer);
           clearInterval(vizionpayCountdownTimer);
           handleVizionpayPaymentSuccess(data);
         }
       } catch (err) {
-        console.warn('Erro ao consultar status VizionPay:', err);
+        console.warn('Erro ao consultar status do pagamento:', err);
       }
     }, 2500);
   };
@@ -531,7 +531,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btnProceedVizionpay.querySelector('.btn-text').textContent = 'Gerando código Pix...';
 
       try {
-        const response = await fetch('/api/vizionpay/create-payment', {
+        const response = await fetch('/api/payment/create-payment', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -559,7 +559,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('vizionpayQrCodeImg').src = data.qrCodeDataUrl;
         document.getElementById('pixKeyInput').value = data.pixCopiaECola;
 
-        // Atualiza link e texto do botão de checkout direto
+        // Atualiza link e texto do botão de checkout se houver
         const btnOpenDirect = document.getElementById('btnOpenVizionpayDirect');
         if (btnOpenDirect) {
           if (data.checkoutUrl) {
@@ -567,15 +567,21 @@ document.addEventListener('DOMContentLoaded', () => {
             btnOpenDirect.style.display = 'flex';
             const spanText = btnOpenDirect.querySelector('span');
             if (spanText) {
-              spanText.textContent = `Pagar ${formatCurrency(amount)} no Checkout Oficial ${data.gateway || 'AtomoPay'}`;
+              spanText.textContent = `Pagar ${formatCurrency(amount)} no Checkout Oficial ${data.gateway || 'XPag'}`;
             }
           } else {
             btnOpenDirect.style.display = 'none';
           }
         }
 
+        // Atualiza selo institucional
+        const badge = document.getElementById('paymentGatewayBadge');
+        if (badge && data.receiverName) {
+          badge.innerHTML = `🛡️ Pix instantâneo oficial processado por <strong>${data.receiverName}</strong>`;
+        }
+
         const statusText = document.getElementById('vizionpayStatusText');
-        if (statusText) statusText.textContent = `Aguardando pagamento no app do seu banco ou na ${data.gateway || 'AtomoPay'}...`;
+        if (statusText) statusText.textContent = 'Aguardando pagamento no app do seu banco...';
 
         // Alterna para tela de QR Code
         document.getElementById('vizionpayStep1').style.display = 'none';
