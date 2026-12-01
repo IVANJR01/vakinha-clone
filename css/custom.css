@@ -1696,123 +1696,624 @@ body {
 }
 
 /* ==========================================================================
-   OTIMIZAÇÃO MOBILE-FIRST DEFINITIVA (Smartphones & Tablets < 768px)
-   98% dos Doadores Acessam pelo Celular
+   OTIMIZAÇÃO MOBILE-FIRST DEFINITIVA E IMPECÁVEL (100% Mobile First)
+   Smartphones & Tablets (< 768px) - Padrão App Nativo iOS / Android
    ========================================================================== */
 
 @media (max-width: 768px) {
+  /* Prevenção absoluta de rolagem lateral e container base */
   html, body {
-    overflow-x: hidden;
-    width: 100%;
+    overflow-x: hidden !important;
+    width: 100% !important;
+    position: relative !important;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  /* Header Mobile Compacto e Elegante */
+  /* -------------------------------------------------------------------------
+     1. HEADER NATIVO DE APP
+     ------------------------------------------------------------------------- */
+  .site-header {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 1100 !important;
+    background: #ffffff !important;
+    border-bottom: 1px solid #eef0f3 !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
+  }
+
   .header-inner {
-    padding: 10px 16px;
+    padding: 10px 14px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .header-left {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    flex-grow: 1 !important;
+  }
+
+  .mobile-menu-btn {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 10px !important;
+    background: #f4f6f8 !important;
+    border: none !important;
+    color: #1e293b !important;
+    padding: 0 !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+  }
+
+  .logo-link {
+    display: flex !important;
+    align-items: center !important;
   }
 
   .logo-link svg {
-    width: 105px;
-    height: 26px;
+    width: 108px !important;
+    height: 28px !important;
   }
 
+  /* Oculta busca no header fixo para dar espaço aos controles de toque */
   .header-search {
-    display: none; /* Busca em modal ou menu para economizar espaço */
+    display: none !important;
   }
 
-  /* Modal em Formato Bottom-Sheet Nativo para Mobile */
+  .header-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .header-actions .btn-create-campaign {
+    padding: 8px 14px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    height: 36px !important;
+    border-radius: 999px !important;
+    gap: 5px !important;
+    box-shadow: 0 2px 8px rgba(36, 202, 104, 0.3) !important;
+    white-space: nowrap !important;
+  }
+
+  .header-actions .btn-create-campaign svg {
+    width: 14px !important;
+    height: 14px !important;
+  }
+
+  /* -------------------------------------------------------------------------
+     2. HERO / SEÇÃO EM DESTAQUE
+     ------------------------------------------------------------------------- */
+  .hero-tag-section {
+    padding: 18px 16px 14px 16px !important;
+    background: #ffffff !important;
+    border-bottom: 1px solid #f1f3f6 !important;
+  }
+
+  .hero-tag-inner {
+    padding: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }
+
+  .tag-title-group h1 {
+    font-size: 24px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    margin: 0 0 6px 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 10px !important;
+  }
+
+  .tag-badge {
+    font-size: 11px !important;
+    padding: 3px 8px !important;
+    border-radius: 6px !important;
+  }
+
+  .tag-description {
+    font-size: 14px !important;
+    color: #64748b !important;
+    line-height: 1.45 !important;
+  }
+
+  .hero-tag-inner > div:last-child {
+    display: none !important; /* Mantém apenas a ação principal do header */
+  }
+
+  /* -------------------------------------------------------------------------
+     3. BARRA DE FILTROS E CATEGORIAS (TOUCH SCROLL NATIVO)
+     ------------------------------------------------------------------------- */
+  .filter-toolbar {
+    margin: 14px auto 10px auto !important;
+    padding: 0 16px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .filter-toolbar-left {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    padding-bottom: 6px !important;
+    margin-bottom: -6px !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .filter-toolbar-left::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  .btn-filter-trigger {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 8px 14px !important;
+    height: 38px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    border-radius: 999px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  .category-chips {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+    flex-shrink: 0 !important;
+    padding: 0 !important;
+  }
+
+  .category-chip {
+    padding: 8px 14px !important;
+    height: 38px !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    border-radius: 999px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    background: #ffffff !important;
+    color: #475569 !important;
+    box-sizing: border-box !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  .category-chip.active {
+    background: #0f172a !important;
+    color: #ffffff !important;
+    border-color: #0f172a !important;
+  }
+
+  .filter-toolbar-right {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    padding-top: 4px !important;
+  }
+
+  .campaigns-count-badge {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+  }
+
+  .sort-select-wrapper {
+    position: relative !important;
+  }
+
+  .sort-select {
+    padding: 7px 30px 7px 10px !important;
+    height: 36px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+  }
+
+  /* -------------------------------------------------------------------------
+     4. GRID DE CAMPANHAS E CARDS MOBILE-FIRST (FEED DE ALTA CONVERSÃO)
+     ------------------------------------------------------------------------- */
+  .campaigns-container {
+    padding: 8px 14px 40px 14px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .campaigns-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 16px !important;
+    width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .campaign-card {
+    width: 100% !important;
+    border-radius: 18px !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05) !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+  }
+
+  .card-image-wrap {
+    aspect-ratio: 16 / 9 !important;
+    width: 100% !important;
+    position: relative !important;
+    overflow: hidden !important;
+  }
+
+  .card-image-wrap img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+  }
+
+  .card-category-tag {
+    position: absolute !important;
+    top: 10px !important;
+    left: 10px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.94) !important;
+    color: #0f172a !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12) !important;
+    backdrop-filter: blur(4px) !important;
+  }
+
+  .card-heart-btn {
+    position: absolute !important;
+    top: 10px !important;
+    right: 10px !important;
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 50% !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12) !important;
+    backdrop-filter: blur(4px) !important;
+  }
+
+  .card-body {
+    padding: 16px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+
+  .card-id-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    font-size: 12px !important;
+    color: #64748b !important;
+    margin-bottom: 2px !important;
+  }
+
+  .card-id-badge {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    font-weight: 600 !important;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
+  }
+
+  .card-title {
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    line-height: 1.35 !important;
+    margin: 0 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+  }
+
+  .card-creator-row {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    font-size: 12px !important;
+    color: #475569 !important;
+    margin: 2px 0 6px 0 !important;
+  }
+
+  .card-creator-avatar {
+    width: 22px !important;
+    height: 22px !important;
+    border-radius: 50% !important;
+  }
+
+  .card-progress-section {
+    margin: 4px 0 !important;
+  }
+
+  .card-values-row {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: baseline !important;
+    margin-bottom: 6px !important;
+  }
+
+  .collected-value {
+    font-size: 18px !important;
+    font-weight: 900 !important;
+    color: #009D4E !important;
+  }
+
+  .goal-value {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: #64748b !important;
+  }
+
+  .progress-track {
+    height: 8px !important;
+    border-radius: 999px !important;
+    background: #e2e8f0 !important;
+    overflow: hidden !important;
+  }
+
+  .progress-fill {
+    background: linear-gradient(90deg, #24CA68 0%, #16a34a 100%) !important;
+    border-radius: 999px !important;
+  }
+
+  /* Rodapé do Card Mobile: Apoiadores em cima e Botão "Ajudar com Pix" gigante embaixo */
+  .card-stats-footer {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    margin-top: 6px !important;
+    padding-top: 10px !important;
+    border-top: 1px solid #f1f5f9 !important;
+  }
+
+  .donor-avatars-group {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  .donors-count-text {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: #475569 !important;
+  }
+
+  .card-action-btn {
+    width: 100% !important;
+    height: 48px !important;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    border-radius: 14px !important;
+    background: #24CA68 !important;
+    color: #ffffff !important;
+    border: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-shadow: 0 4px 12px rgba(36, 202, 104, 0.35) !important;
+    letter-spacing: 0.3px !important;
+    cursor: pointer !important;
+    transition: transform 0.15s ease, background 0.15s ease !important;
+    box-sizing: border-box !important;
+  }
+
+  .card-action-btn:active {
+    transform: scale(0.98) !important;
+    background: #1eb35b !important;
+  }
+
+  /* -------------------------------------------------------------------------
+     5. BOTÃO CARREGAR MAIS VAQUINHAS
+     ------------------------------------------------------------------------- */
+  .load-more-section {
+    margin-top: 24px !important;
+    padding: 0 4px !important;
+  }
+
+  .btn-load-more {
+    width: 100% !important;
+    height: 50px !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    border-radius: 14px !important;
+    background: #ffffff !important;
+    border: 1.5px solid #cbd5e1 !important;
+    color: #1e293b !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+  }
+
+  /* -------------------------------------------------------------------------
+     6. MODAIS EM MODO BOTTOM-SHEET NATIVO (iOS / Android)
+     ------------------------------------------------------------------------- */
   .modal-overlay {
-    align-items: flex-end;
-    padding: 0;
+    align-items: flex-end !important;
+    padding: 0 !important;
+    backdrop-filter: blur(4px) !important;
+    -webkit-backdrop-filter: blur(4px) !important;
   }
 
+  .modal-content,
   .modal-content.vizionpay-checkout-modal {
     max-width: 100% !important;
     width: 100% !important;
     border-radius: 24px 24px 0 0 !important;
-    max-height: 94vh !important;
+    max-height: 92vh !important;
     margin: 0 !important;
-    padding-bottom: max(20px, env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    padding-bottom: max(24px, env(safe-area-inset-bottom)) !important;
     transform: translateY(100%);
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25) !important;
   }
 
+  .modal-overlay.active .modal-content,
   .modal-overlay.active .modal-content.vizionpay-checkout-modal {
-    transform: translateY(0);
+    transform: translateY(0) !important;
   }
 
-  /* Handle visual estilo iOS / Android */
   .modal-mobile-handle {
-    display: block;
-    width: 44px;
-    height: 5px;
-    background: rgba(255, 255, 255, 0.4);
-    border-radius: 10px;
-    margin: 8px auto 4px auto;
+    display: block !important;
+    width: 44px !important;
+    height: 5px !important;
+    background: rgba(148, 163, 184, 0.6) !important;
+    border-radius: 10px !important;
+    margin: 10px auto 6px auto !important;
+  }
+
+  .vizionpay-checkout-modal .modal-mobile-handle {
+    background: rgba(255, 255, 255, 0.4) !important;
+  }
+
+  .modal-close-btn {
+    top: 12px !important;
+    right: 14px !important;
+    width: 38px !important;
+    height: 38px !important;
+    font-size: 16px !important;
+    border-radius: 50% !important;
+    background: rgba(0, 0, 0, 0.06) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .vizionpay-checkout-modal .modal-close-btn {
+    background: rgba(255, 255, 255, 0.15) !important;
+    color: #ffffff !important;
   }
 
   .vizionpay-header {
     padding: 12px 18px 16px 18px !important;
   }
 
-  .modal-close-btn {
-    top: 12px;
-    right: 14px;
-    width: 38px;
-    height: 38px;
-    font-size: 16px;
+  .vizionpay-brand-row {
+    margin-bottom: 12px !important;
   }
 
   .vizionpay-campaign-summary img {
-    width: 46px;
-    height: 46px;
-    border-radius: 8px;
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 10px !important;
   }
 
   .vizionpay-campaign-meta h3 {
     font-size: 13px !important;
-    line-height: 1.3 !important;
+    line-height: 1.35 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
   }
 
   .modal-body {
-    padding: 16px 18px !important;
+    padding: 18px !important;
   }
 
-  /* Grid de Valores Predefinidos: 3 Colunas Grandes */
+  /* Presets de Doação em 3 Colunas Grandes */
   .donation-presets {
     grid-template-columns: repeat(3, 1fr) !important;
     gap: 8px !important;
   }
 
   .donation-preset-btn {
-    height: 48px !important;
+    height: 50px !important;
     font-size: 16px !important;
     font-weight: 800 !important;
     border-radius: 12px !important;
   }
 
-  /* Input de Valor Customizado (Sem Zoom no iOS) */
   .custom-amount-wrapper {
     height: 52px !important;
+    margin-top: 10px !important;
+    border-radius: 12px !important;
   }
 
   .custom-amount-wrapper input {
-    font-size: 17px !important; /* >= 16px impede o zoom in automático do Safari iOS */
+    font-size: 17px !important;
   }
 
-  /* Botão Principal de Doar */
   .btn-vizionpay-primary {
     height: 54px !important;
     font-size: 16px !important;
+    font-weight: 800 !important;
     border-radius: 14px !important;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.3px !important;
+    box-shadow: 0 4px 14px rgba(36, 202, 104, 0.4) !important;
   }
 
-  /* QR Code no Celular (Dimensionamento Inteligente) */
+  /* Etapa Pix no Celular */
+  .pix-payment-box {
+    padding: 0 !important;
+  }
+
+  .pix-amount-badge {
+    padding: 14px !important;
+    border-radius: 14px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .pix-amount-badge strong {
+    font-size: 28px !important;
+  }
+
+  .btn-copy-pix-cta {
+    width: 100% !important;
+    height: 56px !important;
+    font-size: 16px !important;
+    font-weight: 900 !important;
+    border-radius: 14px !important;
+    letter-spacing: 0.5px !important;
+    box-shadow: 0 6px 20px rgba(36, 202, 104, 0.45) !important;
+  }
+
   .qr-code-frame {
     width: 190px !important;
     height: 190px !important;
     padding: 10px !important;
+    margin: 12px auto !important;
   }
 
   .qr-code-frame img {
@@ -1820,58 +2321,136 @@ body {
     height: 170px !important;
   }
 
-  .pix-amount-badge strong {
-    font-size: 26px !important;
+  .pix-timer-row {
+    font-size: 13px !important;
+    margin-top: 8px !important;
+  }
+
+  .pix-copia-cola-group {
+    margin-top: 14px !important;
   }
 
   .pix-copy-input-row {
-    flex-direction: column;
-    gap: 8px;
+    flex-direction: column !important;
+    gap: 8px !important;
   }
 
   .pix-copy-input-row input {
     font-size: 13px !important;
-    padding: 10px 12px !important;
+    padding: 12px !important;
+    border-radius: 10px !important;
+    height: auto !important;
   }
 
   .btn-copy-pix {
-    display: none; /* O botão principal gigante assume o controle no mobile */
+    display: none !important; /* O botão gigante CTA no topo já cuida disso */
   }
 
-  /* Grid de Campanhas na Página Inicial */
-  .campaigns-grid {
-    grid-template-columns: 1fr !important;
-    gap: 16px !important;
+  .pix-instructions {
+    margin-top: 14px !important;
     padding: 12px !important;
+    border-radius: 12px !important;
+    gap: 8px !important;
   }
 
-  .campaign-card {
-    border-radius: 16px !important;
-    box-shadow: 0 4px 14px rgba(0,0,0,0.06) !important;
+  .instruction-step {
+    font-size: 12px !important;
+    line-height: 1.4 !important;
   }
 
-  .btn-donate-card {
+  .step-num {
+    width: 20px !important;
+    height: 20px !important;
+    font-size: 11px !important;
+  }
+
+  .btn-vizionpay-back {
+    height: 44px !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+  }
+
+  /* -------------------------------------------------------------------------
+     7. MODAL DE DETALHES DA CAUSA (#detailModal)
+     ------------------------------------------------------------------------- */
+  #detailModal .modal-header-banner {
     width: 100% !important;
-    height: 48px !important;
-    font-size: 15px !important;
+    max-height: 240px !important;
+    overflow: hidden !important;
+  }
+
+  #detailModal .modal-header-banner img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+  }
+
+  #detailModalTitle {
+    font-size: 20px !important;
+    line-height: 1.3 !important;
+  }
+
+  #detailModalDonateBtn {
+    height: 50px !important;
+    font-size: 16px !important;
     font-weight: 800 !important;
     border-radius: 12px !important;
   }
 
-  /* Barra de Navegação de Categorias Horizontal Touch */
-  .categories-filter-bar {
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch !important;
-    scrollbar-width: none !important;
-    padding: 8px 16px !important;
+  /* -------------------------------------------------------------------------
+     8. DRAWER MOBILE (#mobileDrawer)
+     ------------------------------------------------------------------------- */
+  .mobile-drawer {
+    width: 82% !important;
+    max-width: 320px !important;
+    padding: 24px 20px !important;
+    border-radius: 0 20px 20px 0 !important;
   }
 
-  .categories-filter-bar::-webkit-scrollbar {
-    display: none;
+  /* -------------------------------------------------------------------------
+     9. RODAPÉ (FOOTER)
+     ------------------------------------------------------------------------- */
+  .vakinha-footer {
+    padding: 36px 16px max(36px, env(safe-area-inset-bottom)) 16px !important;
+  }
+
+  .footer-inner {
+    padding: 0 !important;
+  }
+
+  .footer-top-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 24px 16px !important;
+  }
+
+  .footer-col:first-child {
+    grid-column: 1 / -1 !important;
+    margin-bottom: 8px !important;
+  }
+
+  .footer-col h4 {
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    margin-bottom: 10px !important;
+  }
+
+  .footer-col ul li a {
+    font-size: 13px !important;
+    line-height: 2 !important;
+  }
+
+  .footer-bottom {
+    margin-top: 28px !important;
+    padding-top: 16px !important;
+    border-top: 1px solid #2d3748 !important;
+    font-size: 11px !important;
+    line-height: 1.6 !important;
+    text-align: center !important;
+    gap: 8px !important;
   }
 }
 
-/* Telas Ultra-Compactas (iPhone SE, Galaxy Mini < 380px) */
+/* Telas ultra-compactas (< 380px, ex: iPhone SE, Galaxy A01) */
 @media (max-width: 380px) {
   .donation-presets {
     grid-template-columns: repeat(2, 1fr) !important;
@@ -1879,7 +2458,7 @@ body {
 
   .btn-copy-pix-cta {
     font-size: 14px !important;
-    padding: 14px 16px !important;
+    height: 52px !important;
   }
 
   .qr-code-frame {
@@ -1890,5 +2469,9 @@ body {
   .qr-code-frame img {
     width: 140px !important;
     height: 140px !important;
+  }
+
+  .footer-top-grid {
+    grid-template-columns: 1fr !important;
   }
 }

@@ -193,7 +193,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <span class="donors-count-text">${c.donorsCount.toLocaleString('pt-BR')} doações</span>
               </div>
               <button type="button" class="card-action-btn" onclick="window.openDonationModal(${c.id})">
-                Ajudar
+                Ajudar com Pix
               </button>
             </div>
           </div>
