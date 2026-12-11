@@ -1436,6 +1436,8 @@ async function requestHandler(req, res) {
 
   if (pathname === '/') {
     pathname = '/index.html';
+  } else if (pathname === '/favicon.ico') {
+    pathname = '/assets/favicon.svg';
   }
 
   const filePath = path.join(PUBLIC_DIR, pathname);
