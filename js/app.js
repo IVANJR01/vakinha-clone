@@ -49,12 +49,50 @@ document.addEventListener('DOMContentLoaded', () => {
     return formatCurrency(val);
   };
 
+  // Security & HTML sanitization helpers
+  const escapeHtml = (val) => {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+
+  const sanitizeUrl = (url, fallback = '') => {
+    const raw = String(url ?? '').trim();
+    if (!raw) return fallback;
+    if (/^(https?:\/\/|\/|assets\/|data:image\/(?:png|jpeg|jpg|gif|webp|svg\+xml);)/i.test(raw)) {
+      return escapeHtml(raw);
+    }
+    return fallback;
+  };
+
+  const sanitizeHtmlFragment = (html) => {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = String(html ?? '');
+    const blockedTags = tpl.content.querySelectorAll('script, style, iframe, object, embed, link, meta, base, form');
+    blockedTags.forEach((el) => el.remove());
+    tpl.content.querySelectorAll('*').forEach((el) => {
+      Array.from(el.attributes).forEach((attr) => {
+        const name = attr.name.toLowerCase();
+        const value = (attr.value || '').trim();
+        if (name.startsWith('on') || name === 'srcdoc') {
+          el.removeAttribute(attr.name);
+        } else if ((name === 'href' || name === 'src' || name === 'xlink:href') && /^(javascript:|vbscript:|data:text)/i.test(value)) {
+          el.removeAttribute(attr.name);
+        }
+      });
+    });
+    return tpl.innerHTML;
+  };
+
   const showToast = (message, type = 'info') => {
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
     toast.innerHTML = `
       <span>${type === 'success' ? '✓' : 'ℹ'}</span>
-      <span>${message}</span>
+      <span>${escapeHtml(message)}</span>
     `;
     toastContainer.appendChild(toast);
     setTimeout(() => {
@@ -137,14 +175,22 @@ document.addEventListener('DOMContentLoaded', () => {
       const percent = Math.min(100, Math.max(0, c.collectedPercentValue || 0)).toFixed(1);
       const formattedCollected = formatCurrency(c.collectedValue);
       const formattedGoal = formatShortValue(c.goal);
+      const safeId = Number(c.id) || 0;
+      const safeTitle = escapeHtml(c.title);
+      const safeCategory = escapeHtml(c.categoryName);
+      const safeCreator = escapeHtml(c.creator);
+      const safeCity = escapeHtml(c.city);
+      const safeState = escapeHtml(c.state);
+      const safeImage = sanitizeUrl(c.image, 'https://static.vakinha.com.br/static/v4/vaquinha_default.png?ims=700x410');
+      const safeCreatorAvatar = sanitizeUrl(c.creatorAvatar, 'https://ui-avatars.com/api/?background=009D4E&color=fff&name=V');
 
       return `
-        <article class="campaign-card" data-id="${c.id}">
+        <article class="campaign-card" data-id="${safeId}">
           <div class="card-image-wrap">
-            <span class="card-category-tag">${c.categoryName}</span>
+            <span class="card-category-tag">${safeCategory}</span>
             <img 
-              src="${c.image}" 
-              alt="${c.title}" 
+              src="${safeImage}" 
+              alt="${safeTitle}" 
               loading="lazy" 
               onerror="this.onerror=null; this.src='https://static.vakinha.com.br/static/v4/vaquinha_default.png?ims=700x410';"
             />
@@ -152,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
               type="button" 
               class="card-heart-btn ${isLiked ? 'liked' : ''}" 
               title="Apoiar com coração" 
-              onclick="window.toggleLike(event, ${c.id})"
+              onclick="window.toggleLike(event, ${safeId})"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="${isLiked ? '#ff385c' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
@@ -162,17 +208,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
           <div class="card-body">
             <div class="card-id-row">
-              <span class="card-id-badge">ID: ${c.id}</span>
-              <span>${c.city ? `${c.city}${c.state ? ' / ' + c.state : ''}` : ''}</span>
+              <span class="card-id-badge">ID: ${safeId}</span>
+              <span>${c.city ? `${safeCity}${c.state ? ' / ' + safeState : ''}` : ''}</span>
             </div>
 
-            <h2 class="card-title" onclick="window.openDetailModal(${c.id})" title="${c.title}">
-              ${c.title}
+            <h2 class="card-title" onclick="window.openDetailModal(${safeId})" title="${safeTitle}">
+              ${safeTitle}
             </h2>
 
             <div class="card-creator-row">
-              <img class="card-creator-avatar" src="${c.creatorAvatar}" alt="${c.creator}" onerror="this.src='https://ui-avatars.com/api/?background=009D4E&color=fff&name=V';" />
-              <span class="card-creator-info">Por <strong>${c.creator}</strong></span>
+              <img class="card-creator-avatar" src="${safeCreatorAvatar}" alt="${safeCreator}" onerror="this.src='https://ui-avatars.com/api/?background=009D4E&color=fff&name=V';" />
+              <span class="card-creator-info">Por <strong>${safeCreator}</strong></span>
             </div>
 
             <div class="card-progress-section">
@@ -186,13 +232,13 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
 
             <div class="card-stats-footer">
-              <div class="donor-avatars-group" title="${c.donorsCount} pessoas já ajudaram">
-                ${c.donorAvatars.slice(0, 3).map(avatar => `
-                  <img src="${avatar}" alt="Doador" onerror="this.src='https://ui-avatars.com/api/?background=009D4E&color=fff&name=D';" />
+              <div class="donor-avatars-group" title="${Number(c.donorsCount) || 0} pessoas já ajudaram">
+                ${(c.donorAvatars || []).slice(0, 3).map(avatar => `
+                  <img src="${sanitizeUrl(avatar, 'https://ui-avatars.com/api/?background=009D4E&color=fff&name=D')}" alt="Doador" onerror="this.src='https://ui-avatars.com/api/?background=009D4E&color=fff&name=D';" />
                 `).join('')}
-                <span class="donors-count-text">${c.donorsCount.toLocaleString('pt-BR')} doações</span>
+                <span class="donors-count-text">${(Number(c.donorsCount) || 0).toLocaleString('pt-BR')} doações</span>
               </div>
-              <button type="button" class="card-action-btn" onclick="window.openDonationModal(${c.id})">
+              <button type="button" class="card-action-btn" onclick="window.openDonationModal(${safeId})">
                 Ajudar com Pix
               </button>
             </div>
@@ -306,7 +352,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('detailModalProgress').style.width = `${percent}%`;
     document.getElementById('detailModalPercent').textContent = `${percent}%`;
     document.getElementById('detailModalDonors').textContent = `${c.donorsCount.toLocaleString('pt-BR')} apoiadores`;
-    document.getElementById('detailModalDescription').innerHTML = c.fullDescription || `<p>${c.description}</p>`;
+    document.getElementById('detailModalDescription').innerHTML = sanitizeHtmlFragment(c.fullDescription || `<p>${escapeHtml(c.description)}</p>`);
 
     document.getElementById('detailModalDonateBtn').onclick = () => {
       closeAllModals();
@@ -701,7 +747,7 @@ document.addEventListener('DOMContentLoaded', () => {
       category: 'custom',
       categoryName: categoryName,
       description: description,
-      fullDescription: `<p>${description}</p>`,
+      fullDescription: `<p>${escapeHtml(description)}</p>`,
       goal: goal,
       collectedValue: 0,
       collectedPercentValue: 0,

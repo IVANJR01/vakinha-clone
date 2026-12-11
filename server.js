@@ -740,11 +740,96 @@ function readJsonBody(req) {
   });
 }
 
+const rateLimitStore = new Map();
+const MAX_STORED_TXS = 5000;
+
+function rememberTransaction(key, tx) {
+  if (!key) return;
+  if (transactions.size >= MAX_STORED_TXS && !transactions.has(key)) {
+    const oldestKey = transactions.keys().next().value;
+    if (oldestKey !== undefined) transactions.delete(oldestKey);
+  }
+  transactions.set(key, tx);
+}
+
+function rememberWebhook(key) {
+  if (processedWebhooks.size >= MAX_STORED_TXS && !processedWebhooks.has(key)) {
+    const oldestKey = processedWebhooks.values().next().value;
+    if (oldestKey !== undefined) processedWebhooks.delete(oldestKey);
+  }
+  processedWebhooks.add(key);
+}
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function isRateLimited(req, bucket, maxRequests, windowMs) {
+  const ip = getClientIp(req);
+  const key = `${bucket}:${ip}`;
+  const now = Date.now();
+  const entry = rateLimitStore.get(key);
+  if (!entry || now > entry.resetAt) {
+    if (rateLimitStore.size > 10000) rateLimitStore.clear();
+    rateLimitStore.set(key, { count: 1, resetAt: now + windowMs });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > maxRequests;
+}
+
+function getSafeBaseUrl(req) {
+  if (process.env.SITE_URL) {
+    return process.env.SITE_URL.replace(/\/+$/, '');
+  }
+  const rawHost = String(req.headers.host || '').trim();
+  const safeHost = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : `localhost:${PORT}`;
+  const proto = req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted ? 'https' : 'http';
+  return `${proto}://${safeHost}`;
+}
+
+function safeTokenCompare(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function applySecurityHeaders(req, res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+  );
+  if (req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.removeHeader('X-Powered-By');
+}
+
 async function requestHandler(req, res) {
-  // CORS headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-api-key, x-public-key, x-secret-key');
+  applySecurityHeaders(req, res);
+
+  // CORS restrito a mesma origem ou SITE_URL configurado
+  const origin = req.headers.origin;
+  const safeBaseUrl = getSafeBaseUrl(req);
+  if (origin && (origin === safeBaseUrl || (process.env.SITE_URL && origin === process.env.SITE_URL.replace(/\/+$/, '')))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -752,17 +837,26 @@ async function requestHandler(req, res) {
     return;
   }
 
-  const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url, safeBaseUrl);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Requisição inválida');
+    return;
+  }
   let pathname = parsedUrl.pathname;
 
-  // Endpoint: Configuração e Status do Gateway Ativo
+  if (pathname.startsWith('/api/') && isRateLimited(req, 'api-global', 120, 60 * 1000)) {
+    res.writeHead(429, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Muitas requisições. Aguarde alguns instantes.' }));
+    return;
+  }
+
+  // Endpoint: Configuração e Status do Gateway Ativo (apenas campos públicos seguros)
   if ((pathname === '/api/payment/config' || pathname === '/api/xpag/config' || pathname === '/api/vizionpay/config') && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
-      gateway: GATEWAY_PROVIDER === 'xpag' ? 'XPag' : (GATEWAY_PROVIDER === 'atomopay' ? 'AtomoPay' : 'VizionPay'),
-      provider: GATEWAY_PROVIDER,
-      hasApiKey: Boolean(GATEWAY_PROVIDER === 'xpag' ? XPAG_CLIENT_ID : (GATEWAY_PROVIDER === 'atomopay' ? ATOMOPAY_API_TOKEN : VIZIONPAY_API_KEY)),
-      mode: GATEWAY_PROVIDER === 'xpag' ? XPAG_MODE : 'live',
       pixInstantEnabled: true,
       cardEnabled: false
     }));
@@ -771,18 +865,32 @@ async function requestHandler(req, res) {
 
   // Endpoint: Criar pagamento (XPag / AtomoPay / VizionPay)
   if ((pathname === '/api/payment/create-payment' || pathname === '/api/xpag/create-payment' || pathname === '/api/vizionpay/create-payment') && req.method === 'POST') {
+    if (isRateLimited(req, 'create-payment', 20, 60 * 1000)) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Limite de tentativas excedido. Aguarde um minuto.' }));
+      return;
+    }
+
     try {
       const data = await readJsonBody(req);
       const { campaignId, amount, payer, method = 'pix' } = data;
       const isOpenValue = data.openValue !== undefined ? Boolean(data.openValue) : PIX_OPEN_VALUE;
+      const parsedAmount = Number(amount);
 
-      if (!amount || Number(amount) < 1) {
+      if (!Number.isFinite(parsedAmount) || parsedAmount < 1 || parsedAmount > 1000000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Valor de doação inválido' }));
         return;
       }
 
-      const txId = `XP-${Date.now()}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
+      const safePayer = {
+        name: String(payer?.name || 'Apoiador Anônimo').slice(0, 80),
+        email: String(payer?.email || '').slice(0, 120),
+        cpf: String(payer?.cpf || '').replace(/\D/g, '').slice(0, 11),
+        phone: String(payer?.phone || '').replace(/\D/g, '').slice(0, 15)
+      };
+
+      const txId = `XP-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
       let pixCopiaECola = null;
@@ -800,12 +908,11 @@ async function requestHandler(req, res) {
         receiverName = 'Vakinha';
         isCheckoutDirect = false;
 
-        const siteUrl = process.env.SITE_URL || `http://${req.headers.host}`;
         const stripePix = await createStripePixCharge({
-          amount: Number(amount),
+          amount: parsedAmount,
           identifier: txId,
-          payer,
-          returnUrl: `${siteUrl}/`
+          payer: safePayer,
+          returnUrl: `${safeBaseUrl}/`
         });
 
         if (stripePix && (stripePix.copyPaste || stripePix.qr_code_url)) {
@@ -845,11 +952,11 @@ async function requestHandler(req, res) {
         receiverName = 'Vakinha';
 
         // 1. Emissão de Pix Oficial via XPag Cashin
-        const webhookUrl = `http://${req.headers.host}/api/xpag/webhook`;
+        const webhookUrl = `${safeBaseUrl}/api/xpag/webhook`;
         const xpagPix = await createXpagPixCharge({
-          amount: Number(amount),
+          amount: parsedAmount,
           identifier: txId,
-          payer,
+          payer: safePayer,
           webhookUrl,
           openValue: isOpenValue
         });
@@ -890,11 +997,11 @@ async function requestHandler(req, res) {
         receiverName = 'Vakinha';
         isCheckoutDirect = false;
 
-        const postbackUrl = `http://${req.headers.host}/api/atomopay/webhook`;
+        const postbackUrl = `${safeBaseUrl}/api/atomopay/webhook`;
         const atomoCharge = await createAtomopayPixCharge({
-          amount: Number(amount),
+          amount: parsedAmount,
           identifier: txId,
-          payer,
+          payer: safePayer,
           postbackUrl
         });
 
@@ -970,9 +1077,9 @@ async function requestHandler(req, res) {
         gateway: activeGateway
       };
 
-      transactions.set(txId, transaction);
+      rememberTransaction(txId, transaction);
       if (xpagTxId) {
-        transactions.set(xpagTxId, transaction);
+        rememberTransaction(xpagTxId, transaction);
       }
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1141,8 +1248,13 @@ async function requestHandler(req, res) {
     return;
   }
 
-  // Endpoint: Simular confirmação imediata (para testes rápidos)
+  // Endpoint: Simular confirmação imediata (somente quando explicitamente habilitado)
   if ((pathname === '/api/payment/simulate-paid' || pathname === '/api/xpag/simulate-paid' || pathname === '/api/atomopay/simulate-paid' || pathname === '/api/vizionpay/simulate-paid') && req.method === 'POST') {
+    if (process.env.ALLOW_PAYMENT_SIMULATION !== 'true') {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Operação não permitida' }));
+      return;
+    }
     try {
       const data = await readJsonBody(req);
       const { transactionId } = data;
@@ -1223,12 +1335,42 @@ async function requestHandler(req, res) {
     try {
       const body = await readJsonBody(req);
 
+      const configuredWebhookToken = (
+        process.env.GATEWAY_WEBHOOK_TOKEN ||
+        process.env.VIZIONPAY_WEBHOOK_SECRET ||
+        process.env.XPAG_WEBHOOK_SECRET ||
+        ''
+      ).trim();
+      const receivedWebhookToken = String(
+        body.token ||
+        req.headers['x-webhook-token'] ||
+        req.headers['authorization']?.replace(/^Bearer\s+/i, '') ||
+        ''
+      ).trim();
+      const hasValidWebhookSecret =
+        Boolean(configuredWebhookToken) &&
+        configuredWebhookToken !== 'seu_webhook_token_aqui' &&
+        configuredWebhookToken !== 'seu_webhook_secret_aqui';
+
+      if (hasValidWebhookSecret && !safeTokenCompare(receivedWebhookToken, configuredWebhookToken)) {
+        console.warn('[Webhook] Rejeitado: token de autenticação inválido.');
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Unauthorized' }));
+        return;
+      }
+
       // 1. Suporte a Webhooks XPag
       if (body.type === 'cashin' || body.provider === 'XPag' || body.request_number?.startsWith('pr_') || body.request_number?.startsWith('sbx_') || body.transaction_id?.startsWith('SBX-')) {
         const txId = body.transaction_id || body.request_number;
         const externalId = body.external_id;
-        const status = (body.status || '').toLowerCase();
+        let status = (body.status || '').toLowerCase();
         const amount = Number(body.amount || 0);
+
+        // Sem segredo de webhook configurado, confirma o status direto na API oficial antes de creditar
+        if (!hasValidWebhookSecret && txId) {
+          const verified = await getXpagTransactionStatus(txId);
+          status = (verified?.status || verified?.data?.status || '').toLowerCase();
+        }
 
         console.log(`[Webhook XPag] Evento: ${body.type || 'cashin'} | Tx: ${txId} | Ext: ${externalId || 'N/A'} | Status: ${status} | Valor: R$ ${amount}`);
 
@@ -1276,9 +1418,14 @@ async function requestHandler(req, res) {
       // 2. Suporte a AtomoPay Postback
       if (body.transaction_hash || body.hash || body.transaction || (body.event === 'transaction' && body.id)) {
         const txHash = body.transaction_hash || body.hash || body.transaction || String(body.id);
-        const status = (body.status || body.payment_status || '').toLowerCase();
+        let status = (body.status || body.payment_status || '').toLowerCase();
         const rawAmount = Number(body.amount || body.amount_total || 0);
         const amount = rawAmount > 500 ? (rawAmount / 100) : rawAmount; // converter centavos se necessário
+
+        if (!hasValidWebhookSecret && txHash) {
+          const verifiedAtomo = await getAtomopayTransactionStatus(txHash);
+          status = (verifiedAtomo?.payment_status || verifiedAtomo?.status || '').toLowerCase();
+        }
 
         console.log(`[Webhook AtomoPay] Transação: ${txHash} | Status: ${status} | Valor: R$ ${amount}`);
 
@@ -1367,7 +1514,7 @@ async function requestHandler(req, res) {
         res.end(JSON.stringify({ received: true, idempotent: true }));
         return;
       }
-      processedWebhooks.add(idempotencyKey);
+      rememberWebhook(idempotencyKey);
 
       // 5. Localizar ou registrar transação
       const targetTxId = txIdentifier || txId;
@@ -1440,17 +1587,68 @@ async function requestHandler(req, res) {
     pathname = '/assets/favicon.svg';
   }
 
-  const filePath = path.join(PUBLIC_DIR, pathname);
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Requisição inválida');
+    return;
+  }
 
-  if (!filePath.startsWith(PUBLIC_DIR)) {
-    res.writeHead(403);
+  const normalizedPath = path.posix.normalize(decodedPath);
+  const lowerPath = normalizedPath.toLowerCase();
+
+  // Bloqueio explícito de arquivos sensíveis, dotfiles, código-fonte do backend e dependências
+  if (
+    normalizedPath.includes('..') ||
+    /(^|\/)\./.test(normalizedPath) ||
+    lowerPath === '/server.js' ||
+    lowerPath === '/package.json' ||
+    lowerPath === '/package-lock.json' ||
+    lowerPath === '/vercel.json' ||
+    lowerPath === '/readme.md' ||
+    lowerPath.startsWith('/api/') ||
+    lowerPath === '/api' ||
+    lowerPath.startsWith('/node_modules/')
+  ) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Acesso proibido');
+    return;
+  }
+
+  const isAllowedStatic =
+    normalizedPath === '/index.html' ||
+    normalizedPath === '/data_campaigns.json' ||
+    /^\/css\/[a-zA-Z0-9._-]+\.css$/.test(normalizedPath) ||
+    /^\/js\/[a-zA-Z0-9._-]+\.js$/.test(normalizedPath) ||
+    /^\/assets\/[a-zA-Z0-9._-]+\.(svg|png|jpg|jpeg|gif|ico|webp)$/i.test(normalizedPath);
+
+  const rootDir = path.resolve(PUBLIC_DIR);
+  const filePath = path.resolve(rootDir, '.' + normalizedPath);
+
+  if (filePath !== rootDir && !filePath.startsWith(rootDir + path.sep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Acesso proibido');
+    return;
+  }
+
+  if (!isAllowedStatic) {
+    fs.readFile(path.join(rootDir, 'index.html'), (err404, fallbackContent) => {
+      if (err404) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Página não encontrada');
+      } else {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(fallbackContent);
+      }
+    });
     return;
   }
 
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
-      fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (err404, fallbackContent) => {
+      fs.readFile(path.join(rootDir, 'index.html'), (err404, fallbackContent) => {
         if (err404) {
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Página não encontrada');
