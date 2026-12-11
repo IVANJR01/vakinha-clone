@@ -952,16 +952,40 @@ body {
    ========================================================================== */
 
 .vizionpay-checkout-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
   border: 1px solid #e2e8f0;
 }
 
+.vizionpay-checkout-modal .modal-close-btn {
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.vizionpay-checkout-modal .modal-close-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+}
+
+.vizionpay-checkout-modal .modal-body {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
 .vizionpay-header {
+  flex-shrink: 0;
   background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
   color: #ffffff;
-  padding: 20px 24px;
+  padding: 18px 24px;
   border-bottom: 2px solid #10b981;
 }
 
@@ -969,6 +993,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-right: 44px;
   margin-bottom: 14px;
 }
 
@@ -1012,10 +1039,17 @@ body {
   gap: 6px;
   font-size: 11px;
   font-weight: 600;
-  color: #94a3b8;
+  color: #cbd5e1;
   background: rgba(255, 255, 255, 0.08);
   padding: 4px 10px;
   border-radius: 9999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vizionpay-secure-badge svg {
+  color: #34d399;
+  flex-shrink: 0;
 }
 
 .vizionpay-campaign-summary {
@@ -2225,12 +2259,19 @@ body {
     color: #ffffff !important;
   }
 
+  .vizionpay-checkout-modal .modal-body {
+    overflow-y: visible !important;
+    flex: none !important;
+  }
+
   .vizionpay-header {
     padding: 12px 18px 16px 18px !important;
   }
 
   .vizionpay-brand-row {
     margin-bottom: 12px !important;
+    padding-right: 44px !important;
+    gap: 8px !important;
   }
 
   .vizionpay-campaign-summary img {
