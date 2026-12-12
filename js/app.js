@@ -87,6 +87,18 @@ document.addEventListener('DOMContentLoaded', () => {
     return tpl.innerHTML;
   };
 
+  const trackMetaEvent = (eventName, params) => {
+    try {
+      if (typeof window.fbq === 'function') {
+        if (params) {
+          window.fbq('track', eventName, params);
+        } else {
+          window.fbq('track', eventName);
+        }
+      }
+    } catch (e) {}
+  };
+
   const showToast = (message, type = 'info') => {
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
@@ -377,6 +389,12 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     detailModal.classList.add('active');
+    trackMetaEvent('ViewContent', {
+      content_ids: [String(c.id)],
+      content_name: c.title,
+      content_category: c.categoryName,
+      content_type: 'product'
+    });
   };
 
   // Estado da transação VizionPay
@@ -446,6 +464,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     donationModal.classList.add('active');
+    trackMetaEvent('InitiateCheckout', {
+      content_ids: [String(c.id)],
+      content_name: c.title,
+      currency: 'BRL',
+      value: 25
+    });
   };
 
   // Presets de Doação
@@ -552,6 +576,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('vizionpayStepSuccess').style.display = 'block';
 
     showToast(`Doação de ${formatCurrency(amount)} confirmada com sucesso! 🎉`, 'success');
+    trackMetaEvent('Purchase', {
+      content_ids: currentDonationCampaign ? [String(currentDonationCampaign.id)] : [],
+      content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Doacao Vakinha',
+      currency: 'BRL',
+      value: Number(amount) || 0
+    });
     renderGrid();
   };
 
@@ -621,6 +651,13 @@ document.addEventListener('DOMContentLoaded', () => {
         // Inicia cronômetro e polling
         startVizionpayCountdown();
         startStatusPolling(data.transactionId);
+
+        trackMetaEvent('AddPaymentInfo', {
+          content_ids: currentDonationCampaign ? [String(currentDonationCampaign.id)] : [],
+          content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Doacao Vakinha',
+          currency: 'BRL',
+          value: Number(amount) || 0
+        });
 
         showToast('Doação pronta! Pague no Checkout Oficial ou escaneie o QR Code.', 'success');
       } catch (err) {
