@@ -114,16 +114,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  let stopPollingFn = null;
+
   const startCountdown = (expiresAtIso = null) => {
     clearInterval(countdownTimer);
-    let computedSeconds = 15 * 60;
+    let targetMs = Date.now() + 15 * 60 * 1000;
     if (expiresAtIso) {
-      const diffSec = Math.floor((new Date(expiresAtIso).getTime() - Date.now()) / 1000);
-      if (Number.isFinite(diffSec) && diffSec > 0) computedSeconds = diffSec;
+      const parsedMs = new Date(expiresAtIso).getTime();
+      if (Number.isFinite(parsedMs) && parsedMs > Date.now()) targetMs = parsedMs;
     }
-    countdownSeconds = computedSeconds;
     const el = document.getElementById('upsellCountdown');
     const tick = () => {
+      countdownSeconds = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
       const hours = Math.floor(countdownSeconds / 3600);
       const min = Math.floor((countdownSeconds % 3600) / 60);
       const sec = countdownSeconds % 60;
@@ -134,11 +136,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (countdownSeconds <= 0) {
         clearInterval(countdownTimer);
-        clearInterval(pollTimer);
+        if (typeof stopPollingFn === 'function') stopPollingFn();
         const st = document.getElementById('upsellStatusText');
         if (st) st.textContent = 'Tempo expirado. Gere um novo código Pix.';
-      } else {
-        countdownSeconds--;
       }
     };
     tick();
@@ -146,38 +146,59 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const startPolling = (txId, amount, statusToken = '') => {
+    if (typeof stopPollingFn === 'function') stopPollingFn();
     clearInterval(pollTimer);
-    let purchaseTracked = false;
+    let terminal = false;
+    let inFlight = false;
     const tokenQuery = statusToken ? `?token=${encodeURIComponent(statusToken)}` : '';
-    pollTimer = setInterval(async () => {
+
+    const pollNow = async () => {
+      if (terminal || inFlight) return;
+      inFlight = true;
       try {
         const res = await fetch(`/api/payment/status/${encodeURIComponent(txId)}${tokenQuery}`);
         if (!res.ok) return;
         const data = await res.json();
-        if (data.status === 'paid') {
-          clearInterval(pollTimer);
+        if (data.status === 'paid' && !terminal) {
+          terminal = true;
+          if (typeof stopPollingFn === 'function') stopPollingFn();
           clearInterval(countdownTimer);
           document.getElementById('upsellStepSelect').style.display = 'none';
           document.getElementById('upsellStepPix').style.display = 'none';
           document.getElementById('upsellStepSuccess').style.display = 'block';
-          if (!purchaseTracked) {
-            purchaseTracked = true;
-            trackMeta('Purchase', {
-              content_ids: campaign ? [String(campaign.id)] : [],
-              content_name: campaign ? `${campaign.title} (Contribuição Adicional)` : 'Contribuicao Adicional VK',
-              currency: 'BRL',
-              value: (Number(data.grossCents || 0) / 100) || Number(amount) || 0,
-              eventID: data.metaEventId || undefined
-            });
-          }
-        } else if (data.status === 'canceled' || data.status === 'amount_mismatch') {
-          clearInterval(pollTimer);
+          trackMeta('Purchase', {
+            content_ids: campaign ? [String(campaign.id)] : [],
+            content_name: campaign ? `${campaign.title} (Contribuição Adicional)` : 'Contribuicao Adicional VK',
+            currency: 'BRL',
+            value: (Number(data.grossCents || 0) / 100) || Number(amount) || 0,
+            eventID: data.metaEventId || undefined
+          });
+        } else if ((data.status === 'canceled' || data.status === 'amount_mismatch') && !terminal) {
+          terminal = true;
+          if (typeof stopPollingFn === 'function') stopPollingFn();
           clearInterval(countdownTimer);
           const st = document.getElementById('upsellStatusText');
           if (st) st.textContent = 'Este código Pix expirou ou foi cancelado. Gere uma nova contribuição.';
         }
-      } catch (e) {}
-    }, 2500);
+      } catch (e) {
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const onReturn = () => {
+      if (!document.hidden) pollNow();
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+    pollTimer = setInterval(pollNow, 2500);
+
+    stopPollingFn = () => {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
+    };
   };
 
   if (generateBtn) {
@@ -258,7 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const backBtn = document.getElementById('upsellBackBtn');
   if (backBtn) {
     backBtn.addEventListener('click', () => {
-      clearInterval(pollTimer);
+      if (typeof stopPollingFn === 'function') stopPollingFn();
       clearInterval(countdownTimer);
       document.getElementById('upsellStepPix').style.display = 'none';
       document.getElementById('upsellStepSelect').style.display = 'block';

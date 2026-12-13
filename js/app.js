@@ -427,11 +427,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
 
-  // Estado da transação VizionPay
+  // Estado da transação Pix
   let activeVizionpayTxId = null;
   let vizionpayPollTimer = null;
   let vizionpayCountdownTimer = null;
   let vizionpayCountdownSeconds = 900; // 15 minutos
+  let vizionpayExpiresAtMs = 0;
+  let stopStatusPolling = null;
   let selectedMethod = 'pix';
 
   // Alternância de Método de Pagamento
@@ -562,20 +564,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Timer Regressivo do Pix (sincronizado com expiresAt do provedor ou 15 min padrão)
+  // Timer Regressivo do Pix (sincronizado com relógio real Date.now() e expiresAt do provedor)
   const startVizionpayCountdown = (expiresAtIso = null) => {
     clearInterval(vizionpayCountdownTimer);
-    let computedSeconds = 15 * 60;
+    let targetMs = Date.now() + 15 * 60 * 1000;
     if (expiresAtIso) {
-      const diffSec = Math.floor((new Date(expiresAtIso).getTime() - Date.now()) / 1000);
-      if (Number.isFinite(diffSec) && diffSec > 0) {
-        computedSeconds = diffSec;
+      const parsedMs = new Date(expiresAtIso).getTime();
+      if (Number.isFinite(parsedMs) && parsedMs > Date.now()) {
+        targetMs = parsedMs;
       }
     }
-    vizionpayCountdownSeconds = computedSeconds;
+    vizionpayExpiresAtMs = targetMs;
     const countdownEl = document.getElementById('vizionpayCountdown');
 
     const updateTimer = () => {
+      vizionpayCountdownSeconds = Math.max(0, Math.floor((vizionpayExpiresAtMs - Date.now()) / 1000));
       const hours = Math.floor(vizionpayCountdownSeconds / 3600);
       const minutes = Math.floor((vizionpayCountdownSeconds % 3600) / 60);
       const seconds = vizionpayCountdownSeconds % 60;
@@ -586,11 +589,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (vizionpayCountdownSeconds <= 0) {
         clearInterval(vizionpayCountdownTimer);
-        clearInterval(vizionpayPollTimer);
+        if (typeof stopStatusPolling === 'function') stopStatusPolling();
         const statusText = document.getElementById('vizionpayStatusText');
         if (statusText) statusText.textContent = 'Tempo expirado. Gere uma nova doação.';
-      } else {
-        vizionpayCountdownSeconds--;
       }
     };
 
@@ -598,23 +599,30 @@ document.addEventListener('DOMContentLoaded', () => {
     vizionpayCountdownTimer = setInterval(updateTimer, 1000);
   };
 
-  // Polling de Status do Pagamento
+  // Polling de Status do Pagamento (com verificação instantânea ao retornar do app do banco)
   const startStatusPolling = (txId, statusToken = '') => {
+    if (typeof stopStatusPolling === 'function') stopStatusPolling();
     clearInterval(vizionpayPollTimer);
-    let handledSuccess = false;
+
+    let handledTerminal = false;
+    let inFlight = false;
     const tokenQuery = statusToken ? `?token=${encodeURIComponent(statusToken)}` : '';
-    vizionpayPollTimer = setInterval(async () => {
+
+    const pollNow = async () => {
+      if (handledTerminal || inFlight) return;
+      inFlight = true;
       try {
         const res = await fetch(`/api/payment/status/${encodeURIComponent(txId)}${tokenQuery}`);
         if (!res.ok) return;
         const data = await res.json();
-        if (data.status === 'paid' && !handledSuccess) {
-          handledSuccess = true;
-          clearInterval(vizionpayPollTimer);
+        if (data.status === 'paid' && !handledTerminal) {
+          handledTerminal = true;
+          if (typeof stopStatusPolling === 'function') stopStatusPolling();
           clearInterval(vizionpayCountdownTimer);
           handleVizionpayPaymentSuccess(data);
-        } else if (data.status === 'canceled' || data.status === 'amount_mismatch') {
-          clearInterval(vizionpayPollTimer);
+        } else if ((data.status === 'canceled' || data.status === 'amount_mismatch') && !handledTerminal) {
+          handledTerminal = true;
+          if (typeof stopStatusPolling === 'function') stopStatusPolling();
           clearInterval(vizionpayCountdownTimer);
           const statusText = document.getElementById('vizionpayStatusText');
           if (statusText) {
@@ -623,8 +631,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } catch (err) {
         console.warn('Erro ao consultar status do pagamento:', err);
+      } finally {
+        inFlight = false;
       }
-    }, 2500);
+    };
+
+    const onVisibilityOrFocus = () => {
+      if (!document.hidden) {
+        pollNow();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    window.addEventListener('focus', onVisibilityOrFocus);
+    vizionpayPollTimer = setInterval(pollNow, 2500);
+
+    stopStatusPolling = () => {
+      clearInterval(vizionpayPollTimer);
+      vizionpayPollTimer = null;
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+    };
   };
 
   // Sucesso na Confirmação (exibe exclusivamente dados confirmados pelo servidor)
@@ -822,7 +849,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnBackToStep1 = document.getElementById('btnBackToStep1');
   if (btnBackToStep1) {
     btnBackToStep1.addEventListener('click', () => {
-      clearInterval(vizionpayPollTimer);
+      if (typeof stopStatusPolling === 'function') stopStatusPolling();
       clearInterval(vizionpayCountdownTimer);
       document.getElementById('vizionpayStepPix').style.display = 'none';
       document.getElementById('vizionpayStep1').style.display = 'block';
@@ -891,7 +918,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Close Modals Helper
   const closeAllModals = () => {
-    clearInterval(vizionpayPollTimer);
+    if (typeof stopStatusPolling === 'function') stopStatusPolling();
     clearInterval(vizionpayCountdownTimer);
     document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('active'));
     mobileDrawer.classList.remove('open');
