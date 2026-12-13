@@ -2532,9 +2532,10 @@ body.welcome-lock {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 24px 16px;
   background: radial-gradient(circle at 20% 20%, #103c2c 0%, #0b1f2e 45%, #07111d 100%);
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
   opacity: 1;
   transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1), transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -2597,7 +2598,8 @@ body.welcome-lock {
   z-index: 2;
   width: 100%;
   max-width: 500px;
-  padding: 40px 34px 32px;
+  margin: auto;
+  padding: 36px 32px 30px;
   border-radius: 24px;
   background: rgba(15, 23, 42, 0.72);
   backdrop-filter: blur(18px);
@@ -2671,7 +2673,7 @@ body.welcome-lock {
   border: none;
   border-radius: 14px;
   background: linear-gradient(135deg, #24ca68 0%, #16a34a 100%);
-  color: #ffffff;
+  color: #ffffff !important;
   font-family: 'Montserrat', sans-serif;
   font-size: 16px;
   font-weight: 800;
@@ -2679,6 +2681,16 @@ body.welcome-lock {
   cursor: pointer;
   box-shadow: 0 12px 28px rgba(36, 202, 104, 0.38);
   transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.welcome-cta-btn span {
+  color: #ffffff !important;
+}
+
+.welcome-cta-btn svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+  flex-shrink: 0;
 }
 
 .welcome-cta-btn:hover {
@@ -2692,15 +2704,19 @@ body.welcome-lock {
 }
 
 .welcome-trust-row {
-  margin-top: 20px;
+  margin-top: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   font-size: 12px;
   font-weight: 600;
-  color: #94a3b8;
+  color: #cbd5e1 !important;
+}
+
+.welcome-trust-row span {
+  color: #cbd5e1 !important;
 }
 
 @media (max-width: 600px) {
