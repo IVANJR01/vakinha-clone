@@ -951,9 +951,33 @@ document.addEventListener('DOMContentLoaded', () => {
   // Tela de Abertura / Boas-vindas (navega para /HOME ao acessar)
   const welcomeSplash = document.getElementById('welcomeSplash');
   const enterSiteBtn = document.getElementById('enterSiteBtn');
-  const isHomeRoute = /^\/home\/?$/i.test(window.location.pathname);
 
-  if (isHomeRoute && welcomeSplash) {
+  const toSlug = (str) => String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+  const findCampaignByPath = () => {
+    try {
+      const rawSeg = decodeURIComponent(window.location.pathname).replace(/^\/+|\/+$/g, '');
+      if (!rawSeg || /^(home|index\.html|upsell|upsell\.html)$/i.test(rawSeg)) return null;
+      const segSlug = toSlug(rawSeg);
+      return campaigns.find(
+        (c) => toSlug(c.slug) === segSlug || toSlug(c.title) === segSlug || String(c.id) === rawSeg
+      ) || null;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  const matchedPathCampaign = findCampaignByPath();
+  const isHomeRoute = /^\/home\/?$/i.test(window.location.pathname);
+  const urlParamsInit = new URLSearchParams(window.location.search);
+  const hasSharedParam = Boolean(urlParamsInit.get('v') || urlParamsInit.get('campanha'));
+
+  if ((isHomeRoute || matchedPathCampaign || hasSharedParam) && welcomeSplash) {
     welcomeSplash.style.display = 'none';
     document.body.classList.remove('welcome-lock');
   }
@@ -987,16 +1011,20 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initial Render
   applyFilters();
 
-  // Abrir vaquinha automaticamente se o link contiver o parâmetro ?v=ID
+  // Abrir vaquinha automaticamente por caminho (/Salve os Irmãos Mielke ou /salve-os-irmaos-mielke) ou ?v=ID
   try {
-    const urlParams = new URLSearchParams(window.location.search);
-    const sharedId = urlParams.get('v') || urlParams.get('campanha');
-    if (sharedId) {
+    const sharedId = urlParamsInit.get('v') || urlParamsInit.get('campanha');
+    if (matchedPathCampaign) {
+      document.title = `${matchedPathCampaign.title} | Vakinha Global`;
+      setTimeout(() => {
+        window.openDetailModal(matchedPathCampaign.id);
+      }, 150);
+    } else if (sharedId) {
       const campIdNum = parseInt(sharedId, 10);
       if (!isNaN(campIdNum)) {
         setTimeout(() => {
           window.openDetailModal(campIdNum);
-        }, 300);
+        }, 150);
       }
     }
   } catch (e) {
