@@ -562,17 +562,27 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Timer Regressivo do Pix VizionPay (15 minutos)
-  const startVizionpayCountdown = () => {
+  // Timer Regressivo do Pix (sincronizado com expiresAt do provedor ou 15 min padrão)
+  const startVizionpayCountdown = (expiresAtIso = null) => {
     clearInterval(vizionpayCountdownTimer);
-    vizionpayCountdownSeconds = 15 * 60;
+    let computedSeconds = 15 * 60;
+    if (expiresAtIso) {
+      const diffSec = Math.floor((new Date(expiresAtIso).getTime() - Date.now()) / 1000);
+      if (Number.isFinite(diffSec) && diffSec > 0) {
+        computedSeconds = diffSec;
+      }
+    }
+    vizionpayCountdownSeconds = computedSeconds;
     const countdownEl = document.getElementById('vizionpayCountdown');
 
     const updateTimer = () => {
-      const minutes = Math.floor(vizionpayCountdownSeconds / 60);
+      const hours = Math.floor(vizionpayCountdownSeconds / 3600);
+      const minutes = Math.floor((vizionpayCountdownSeconds % 3600) / 60);
       const seconds = vizionpayCountdownSeconds % 60;
       if (countdownEl) {
-        countdownEl.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        countdownEl.textContent = hours > 0
+          ? `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+          : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
       }
       if (vizionpayCountdownSeconds <= 0) {
         clearInterval(vizionpayCountdownTimer);
@@ -608,7 +618,7 @@ document.addEventListener('DOMContentLoaded', () => {
           clearInterval(vizionpayCountdownTimer);
           const statusText = document.getElementById('vizionpayStatusText');
           if (statusText) {
-            statusText.textContent = 'Cobrança cancelada ou divergente. Gere um novo código Pix.';
+            statusText.textContent = 'Este código Pix expirou ou foi cancelado. Gere um novo código.';
           }
         }
       } catch (err) {
@@ -721,7 +731,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('vizionpayStepPix').style.display = 'block';
 
         // Inicia cronômetro e polling
-        startVizionpayCountdown();
+        startVizionpayCountdown(data.expiresAt || null);
         startStatusPolling(data.transactionId, data.statusToken || '');
 
         trackMetaEvent('AddPaymentInfo', {

@@ -195,7 +195,10 @@ function createGatewayClient({ env = process.env, stripeClient = null } = {}) {
               return {
                 providerTxId: pi.id,
                 pixCopyPaste: pixData.data,
-                qrCodeDataUrl: pixData.image_url_png || (await toQrDataUrl(pixData.data))
+                qrCodeDataUrl: pixData.image_url_png || (await toQrDataUrl(pixData.data)),
+                ...(pixData.expires_at
+                  ? { expiresAt: new Date(Number(pixData.expires_at) * 1000).toISOString() }
+                  : {})
               };
             }
             lastReason = `stripe_missing_qr:${pi?.status || 'unknown'}`;

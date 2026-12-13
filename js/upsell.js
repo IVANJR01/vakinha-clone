@@ -114,14 +114,24 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  const startCountdown = () => {
+  const startCountdown = (expiresAtIso = null) => {
     clearInterval(countdownTimer);
-    countdownSeconds = 15 * 60;
+    let computedSeconds = 15 * 60;
+    if (expiresAtIso) {
+      const diffSec = Math.floor((new Date(expiresAtIso).getTime() - Date.now()) / 1000);
+      if (Number.isFinite(diffSec) && diffSec > 0) computedSeconds = diffSec;
+    }
+    countdownSeconds = computedSeconds;
     const el = document.getElementById('upsellCountdown');
     const tick = () => {
-      const min = Math.floor(countdownSeconds / 60);
+      const hours = Math.floor(countdownSeconds / 3600);
+      const min = Math.floor((countdownSeconds % 3600) / 60);
       const sec = countdownSeconds % 60;
-      if (el) el.textContent = `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+      if (el) {
+        el.textContent = hours > 0
+          ? `${String(hours).padStart(2, '0')}:${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+          : `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+      }
       if (countdownSeconds <= 0) {
         clearInterval(countdownTimer);
         clearInterval(pollTimer);
@@ -164,7 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
           clearInterval(pollTimer);
           clearInterval(countdownTimer);
           const st = document.getElementById('upsellStatusText');
-          if (st) st.textContent = 'Cobrança cancelada ou inválida. Gere uma nova contribuição.';
+          if (st) st.textContent = 'Este código Pix expirou ou foi cancelado. Gere uma nova contribuição.';
         }
       } catch (e) {}
     }, 2500);
@@ -206,7 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('upsellStepSelect').style.display = 'none';
         document.getElementById('upsellStepPix').style.display = 'block';
 
-        startCountdown();
+        startCountdown(data.expiresAt || null);
         startPolling(data.transactionId, amount, data.statusToken || '');
 
         trackMeta('AddPaymentInfo', {

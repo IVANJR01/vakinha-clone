@@ -242,6 +242,7 @@ test('Polling entre instâncias serverless confirma pagamento Stripe via statusT
   const storeB = new TransactionalMemoryStore({ campaigns: [mkCampaign()] }); // RAM isolada (2o worker Vercel)
 
   let piStatus = 'requires_action';
+  const expectedExpSec = Math.floor(Date.now() / 1000) + 3600;
   const fakeStripe = {
     paymentIntents: {
       async create() {
@@ -250,7 +251,8 @@ test('Polling entre instâncias serverless confirma pagamento Stripe via statusT
           next_action: {
             pix_display_qr_code: {
               data: '00020126330014br.gov.bcb.pix0111stripe@vakbr52040000530398654041.005802BR5906STRIPE6009SAO PAULO62070503VK16304ABCD',
-              image_url_png: 'https://qr.stripe.com/cross.png'
+              image_url_png: 'https://qr.stripe.com/test.png',
+              expires_at: expectedExpSec
             }
           }
         };
@@ -304,6 +306,7 @@ test('Polling entre instâncias serverless confirma pagamento Stripe via statusT
       assert.equal(createRes.status, 200);
       const created = await createRes.json();
       assert.ok(created.statusToken);
+      assert.equal(created.expiresAt, new Date(expectedExpSec * 1000).toISOString());
 
       // Token adulterado deve ser rejeitado (404) na instância B
       const badTokRes = await fetch(`${urlB}/api/payment/status/${created.transactionId}?token=tampered.token`);
@@ -314,6 +317,12 @@ test('Polling entre instâncias serverless confirma pagamento Stripe via statusT
       assert.equal(pendRes.status, 200);
       assert.equal((await pendRes.json()).status, 'pending');
       assert.equal(capiSent.length, 0);
+
+      // Se a cobrança expirar/cancelar na Stripe antes de ser paga, instância B propaga canceled
+      piStatus = 'canceled';
+      const canceledRes = await fetch(`${urlB}/api/payment/status/${created.transactionId}?token=${encodeURIComponent(created.statusToken)}`);
+      assert.equal(canceledRes.status, 200);
+      assert.equal((await canceledRes.json()).status, 'canceled');
 
       // Após pagamento confirmado na Stripe, instância B consulta stripe.retrieve, confirma e dispara CAPI 1x
       piStatus = 'succeeded';
