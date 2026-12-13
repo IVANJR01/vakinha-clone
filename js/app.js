@@ -616,7 +616,7 @@ document.addEventListener('DOMContentLoaded', () => {
             openValue: true,
             payer: {
               name: 'Apoiador Anônimo',
-              email: 'contato@vkinhaglobal.online',
+              email: 'contato@vakbr.org',
               cpf: '',
               phone: ''
             },
@@ -857,15 +857,15 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     transparencia: {
       title: 'Transparência nas campanhas',
-      html: '<p>Cada campanha exibe sua descrição completa, localização, criador responsável, meta financeira e progresso de arrecadação.</p><p>Em caso de dúvidas sobre qualquer vaquinha listada ou solicitação de revisão de conteúdo, entre em contato pelo e-mail <strong>contato@vkinhaglobal.online</strong>.</p>'
+      html: '<p>Cada campanha exibe sua descrição completa, localização, criador responsável, meta financeira e progresso de arrecadação.</p><p>Em caso de dúvidas sobre qualquer vaquinha listada ou solicitação de revisão de conteúdo, entre em contato pelo e-mail <strong>contato@vakbr.org</strong>.</p>'
     },
     contato: {
       title: 'Fale conosco',
-      html: '<p>Precisa de atendimento, suporte sobre alguma doação ou envio de documentação?</p><p><strong>E-mail oficial:</strong> contato@vkinhaglobal.online</p><p><strong>Horário de atendimento:</strong> segunda a sexta-feira, das 9h às 18h (horário de Brasília).</p>'
+      html: '<p>Precisa de atendimento, suporte sobre alguma doação ou envio de documentação?</p><p><strong>E-mail oficial:</strong> contato@vakbr.org</p><p><strong>Horário de atendimento:</strong> segunda a sexta-feira, das 9h às 18h (horário de Brasília).</p>'
     },
     ajuda: {
       title: 'Central de Ajuda',
-      html: '<p>Se você teve dificuldade para copiar o código Pix ou concluir uma doação no aplicativo do seu banco, confira os passos abaixo:</p><p>• Verifique se o aplicativo bancário está atualizado.<br>• Utilize o botão verde <strong>Copiar Código Pix</strong> e cole na área <em>Pix Copia e Cola</em> do seu banco.<br>• Caso precise de auxílio adicional, escreva para <strong>contato@vkinhaglobal.online</strong>.</p>'
+      html: '<p>Se você teve dificuldade para copiar o código Pix ou concluir uma doação no aplicativo do seu banco, confira os passos abaixo:</p><p>• Verifique se o aplicativo bancário está atualizado.<br>• Utilize o botão verde <strong>Copiar Código Pix</strong> e cole na área <em>Pix Copia e Cola</em> do seu banco.<br>• Caso precise de auxílio adicional, escreva para <strong>contato@vakbr.org</strong>.</p>'
     },
     faq: {
       title: 'Dúvidas frequentes',
@@ -873,11 +873,11 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     termos: {
       title: 'Termos de Uso',
-      html: '<p>Ao acessar e utilizar a <strong>Vakinha Global</strong> (vkinhaglobal.online), você concorda em utilizar a plataforma de forma lícita e transparente.</p><p>As campanhas publicadas devem conter informações verdadeiras sobre seus objetivos e beneficiários. Reservamo-nos o direito de remover ou suspender campanhas que violem a legislação vigente ou apresentem informações inconsistentes.</p><p>As contribuições realizadas via Pix são processadas por intermediadores de pagamento autorizados e confirmadas mediante compensação bancária.</p>'
+      html: '<p>Ao acessar e utilizar a <strong>Vakinha Global</strong> (vakbr.org), você concorda em utilizar a plataforma de forma lícita e transparente.</p><p>As campanhas publicadas devem conter informações verdadeiras sobre seus objetivos e beneficiários. Reservamo-nos o direito de remover ou suspender campanhas que violem a legislação vigente ou apresentem informações inconsistentes.</p><p>As contribuições realizadas via Pix são processadas por intermediadores de pagamento autorizados e confirmadas mediante compensação bancária.</p>'
     },
     privacidade: {
       title: 'Política de Privacidade',
-      html: '<p>A <strong>Vakinha Global</strong> respeita sua privacidade em conformidade com a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).</p><p><strong>Dados coletados:</strong> apenas informações estritamente necessárias para gerar e confirmar cobranças Pix e métricas agregadas de acesso e conversão (incluindo Meta Pixel para medição de campanhas).</p><p><strong>Compartilhamento:</strong> não vendemos nem comercializamos dados pessoais. Você pode solicitar esclarecimentos ou remoção de dados a qualquer momento pelo e-mail <strong>contato@vkinhaglobal.online</strong>.</p>'
+      html: '<p>A <strong>Vakinha Global</strong> respeita sua privacidade em conformidade com a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).</p><p><strong>Dados coletados:</strong> apenas informações estritamente necessárias para gerar e confirmar cobranças Pix e métricas agregadas de acesso e conversão (incluindo Meta Pixel para medição de campanhas).</p><p><strong>Compartilhamento:</strong> não vendemos nem comercializamos dados pessoais. Você pode solicitar esclarecimentos ou remoção de dados a qualquer momento pelo e-mail <strong>contato@vakbr.org</strong>.</p>'
     },
     seguranca: {
       title: 'Segurança nas doações',
