@@ -616,7 +616,7 @@ document.addEventListener('DOMContentLoaded', () => {
             openValue: true,
             payer: {
               name: 'Apoiador Anônimo',
-              email: 'contato@vakinha.com.br',
+              email: 'contato@vkinhaglobal.online',
               cpf: '',
               phone: ''
             },
@@ -844,6 +844,103 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   mobileOverlay.addEventListener('click', closeAllModals);
+
+  // Conteúdo institucional e legal (Modal #infoModal)
+  const INFO_PAGES = {
+    sobre: {
+      title: 'Sobre a Vakinha Global',
+      html: '<p>A <strong>Vakinha Global</strong> é uma plataforma online dedicada à divulgação de campanhas solidárias e projetos sociais, facilitando contribuições rápidas e diretas via Pix.</p><p>Nosso objetivo é aproximar pessoas que precisam de apoio de doadores em todo o Brasil com transparência nas metas, valores e instruções de pagamento.</p>'
+    },
+    'como-funciona': {
+      title: 'Como funciona',
+      html: '<p><strong>1. Escolha uma campanha:</strong> navegue pelas categorias, filtre por estado ou pesquise pelo nome da causa.</p><p><strong>2. Defina o valor:</strong> clique em <em>Ajudar com Pix</em>, escolha uma quantia sugerida ou digite qualquer valor a partir de R$ 1,00.</p><p><strong>3. Pague pelo seu banco:</strong> utilize o QR Code ou o código Pix Copia e Cola diretamente no aplicativo do seu banco.</p>'
+    },
+    transparencia: {
+      title: 'Transparência nas campanhas',
+      html: '<p>Cada campanha exibe sua descrição completa, localização, criador responsável, meta financeira e progresso de arrecadação.</p><p>Em caso de dúvidas sobre qualquer vaquinha listada ou solicitação de revisão de conteúdo, entre em contato pelo e-mail <strong>contato@vkinhaglobal.online</strong>.</p>'
+    },
+    contato: {
+      title: 'Fale conosco',
+      html: '<p>Precisa de atendimento, suporte sobre alguma doação ou envio de documentação?</p><p><strong>E-mail oficial:</strong> contato@vkinhaglobal.online</p><p><strong>Horário de atendimento:</strong> segunda a sexta-feira, das 9h às 18h (horário de Brasília).</p>'
+    },
+    ajuda: {
+      title: 'Central de Ajuda',
+      html: '<p>Se você teve dificuldade para copiar o código Pix ou concluir uma doação no aplicativo do seu banco, confira os passos abaixo:</p><p>• Verifique se o aplicativo bancário está atualizado.<br>• Utilize o botão verde <strong>Copiar Código Pix</strong> e cole na área <em>Pix Copia e Cola</em> do seu banco.<br>• Caso precise de auxílio adicional, escreva para <strong>contato@vkinhaglobal.online</strong>.</p>'
+    },
+    faq: {
+      title: 'Dúvidas frequentes',
+      html: '<p><strong>Qual é o valor mínimo para doar?</strong><br>A partir de R$ 1,00 via Pix.</p><p><strong>Preciso criar conta para apoiar?</strong><br>Não. Você pode selecionar a campanha, gerar o QR Code Pix e pagar direto no app do seu banco.</p><p><strong>Como acompanhar a confirmação?</strong><br>Após o pagamento no banco, a tela do checkout atualiza automaticamente com o comprovante da doação.</p>'
+    },
+    termos: {
+      title: 'Termos de Uso',
+      html: '<p>Ao acessar e utilizar a <strong>Vakinha Global</strong> (vkinhaglobal.online), você concorda em utilizar a plataforma de forma lícita e transparente.</p><p>As campanhas publicadas devem conter informações verdadeiras sobre seus objetivos e beneficiários. Reservamo-nos o direito de remover ou suspender campanhas que violem a legislação vigente ou apresentem informações inconsistentes.</p><p>As contribuições realizadas via Pix são processadas por intermediadores de pagamento autorizados e confirmadas mediante compensação bancária.</p>'
+    },
+    privacidade: {
+      title: 'Política de Privacidade',
+      html: '<p>A <strong>Vakinha Global</strong> respeita sua privacidade em conformidade com a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).</p><p><strong>Dados coletados:</strong> apenas informações estritamente necessárias para gerar e confirmar cobranças Pix e métricas agregadas de acesso e conversão (incluindo Meta Pixel para medição de campanhas).</p><p><strong>Compartilhamento:</strong> não vendemos nem comercializamos dados pessoais. Você pode solicitar esclarecimentos ou remoção de dados a qualquer momento pelo e-mail <strong>contato@vkinhaglobal.online</strong>.</p>'
+    },
+    seguranca: {
+      title: 'Segurança nas doações',
+      html: '<p>Todas as comunicações do site utilizam criptografia HTTPS/TLS e cabeçalhos de proteção contra adulteração de conteúdo.</p><p>Antes de confirmar o Pix no seu banco, sempre confira os dados exibidos na tela de confirmação do seu aplicativo financeiro.</p>'
+    }
+  };
+
+  const infoModal = document.getElementById('infoModal');
+  const openInfoModal = (key) => {
+    const page = INFO_PAGES[key];
+    if (!page || !infoModal) return;
+    closeAllModals();
+    document.getElementById('infoModalTitle').textContent = page.title;
+    document.getElementById('infoModalContent').innerHTML = page.html;
+    infoModal.classList.add('active');
+    try {
+      if (window.location.hash !== `#${key}`) {
+        history.replaceState(null, '', `#${key}`);
+      }
+    } catch (e) {}
+  };
+
+  document.querySelectorAll('[data-info-modal]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      openInfoModal(link.getAttribute('data-info-modal'));
+    });
+  });
+
+  document.querySelectorAll('[data-discover-filter]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      const cat = link.getAttribute('data-discover-filter');
+      activeCategory = cat || 'all';
+      activeSort = 'spotlight';
+      sortSelect.value = 'spotlight';
+      document.querySelectorAll('.category-chip').forEach(chip => {
+        chip.classList.toggle('active', chip.dataset.cat === activeCategory);
+      });
+      applyFilters();
+      grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  document.querySelectorAll('[data-discover-sort]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      const sort = link.getAttribute('data-discover-sort') || 'spotlight';
+      activeCategory = 'all';
+      activeSort = sort;
+      sortSelect.value = sort;
+      document.querySelectorAll('.category-chip').forEach(chip => {
+        chip.classList.toggle('active', chip.dataset.cat === 'all');
+      });
+      applyFilters();
+      grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  const initialHash = (window.location.hash || '').replace(/^#/, '');
+  if (INFO_PAGES[initialHash]) {
+    openInfoModal(initialHash);
+  }
 
   // Initial Render
   applyFilters();
