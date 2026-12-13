@@ -10,6 +10,10 @@
       "use": "@vercel/static"
     },
     {
+      "src": "upsell.html",
+      "use": "@vercel/static"
+    },
+    {
       "src": "data_campaigns.json",
       "use": "@vercel/static"
     },
@@ -61,6 +65,17 @@
     {
       "src": "/(?:HOME|home|Home)",
       "dest": "/index.html"
+    },
+    {
+      "src": "/(?:upsell|UPSELL|Upsell)/",
+      "status": 308,
+      "headers": {
+        "Location": "/upsell"
+      }
+    },
+    {
+      "src": "/(?:upsell|UPSELL|Upsell)",
+      "dest": "/upsell.html"
     },
     {
       "src": "/(.*)",

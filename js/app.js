@@ -570,6 +570,12 @@ document.addEventListener('DOMContentLoaded', () => {
       receiptTxEl.textContent = `VK-${rawId.replace(/^VP-/, '')}`;
     }
 
+    const upsellLink = document.getElementById('upsellOfferLink');
+    if (upsellLink) {
+      const campIdParam = currentDonationCampaign ? `?v=${encodeURIComponent(currentDonationCampaign.id)}` : '';
+      upsellLink.href = `/upsell${campIdParam}`;
+    }
+
     // Transição de tela
     document.getElementById('vizionpayStep1').style.display = 'none';
     document.getElementById('vizionpayStepPix').style.display = 'none';

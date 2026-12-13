@@ -1583,6 +1583,8 @@ async function requestHandler(req, res) {
 
   if (pathname === '/' || /^\/home\/?$/i.test(pathname)) {
     pathname = '/index.html';
+  } else if (/^\/upsell\/?$/i.test(pathname)) {
+    pathname = '/upsell.html';
   } else if (pathname === '/favicon.ico') {
     pathname = '/assets/favicon.svg';
   }
@@ -1619,6 +1621,7 @@ async function requestHandler(req, res) {
 
   const isAllowedStatic =
     normalizedPath === '/index.html' ||
+    normalizedPath === '/upsell.html' ||
     normalizedPath === '/data_campaigns.json' ||
     /^\/css\/[a-zA-Z0-9._-]+\.css$/.test(normalizedPath) ||
     /^\/js\/[a-zA-Z0-9._-]+\.js$/.test(normalizedPath) ||
