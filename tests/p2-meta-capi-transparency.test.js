@@ -217,3 +217,117 @@ test('Stripe Pix usa Tentativa 1 (return_url) e Tentativa 2 (payment_method_type
   assert.equal(calls[1].return_url, undefined);
   assert.equal(charge.providerTxId, 'pi_test_pix_123');
 });
+
+test('Polling entre instâncias serverless confirma pagamento Stripe via statusToken assinado e bloqueia token adulterado', async () => {
+  const mkCampaign = () => ({
+    id: 5333124,
+    slug: 'salve-os-irmaos-mielke',
+    title: 'Salve os Irmãos Mielke',
+    category: 'health-treatments',
+    categoryName: 'Saúde',
+    description: 'Teste',
+    fullDescription: '<p>Teste</p>',
+    beneficiaryName: 'Família Mielke',
+    beneficiaryDocumentMasked: '***.***.***-**',
+    city: 'Porto Alegre',
+    state: 'RS',
+    image: 'assets/cover-saude.svg',
+    creator: 'Família Mielke',
+    creatorAvatar: 'assets/avatar-1.svg',
+    goal: 1000,
+    status: 'active'
+  });
+
+  const storeA = new TransactionalMemoryStore({ campaigns: [mkCampaign()] });
+  const storeB = new TransactionalMemoryStore({ campaigns: [mkCampaign()] }); // RAM isolada (2o worker Vercel)
+
+  let piStatus = 'requires_action';
+  const fakeStripe = {
+    paymentIntents: {
+      async create() {
+        return {
+          id: 'pi_serverless_cross_1',
+          next_action: {
+            pix_display_qr_code: {
+              data: '00020126330014br.gov.bcb.pix0111stripe@vakbr52040000530398654041.005802BR5906STRIPE6009SAO PAULO62070503VK16304ABCD',
+              image_url_png: 'https://qr.stripe.com/cross.png'
+            }
+          }
+        };
+      },
+      async retrieve(id) {
+        return {
+          id,
+          status: piStatus,
+          amount: 100,
+          amount_received: piStatus === 'succeeded' ? 100 : 0,
+          latest_charge: { payment_method_details: { pix: { end_to_end_id: 'E999STRIPE2026' } } }
+        };
+      }
+    }
+  };
+
+  const capiSent = [];
+  const sharedSecret = 'sk_test_shared_serverless_secret';
+
+  const appA = createApp({
+    store: storeA,
+    stripeClient: fakeStripe,
+    statusSecret: sharedSecret,
+    disableRateLimit: true,
+    env: { GATEWAY_PROVIDER: 'stripe', NODE_ENV: 'test' }
+  });
+
+  const appB = createApp({
+    store: storeB,
+    stripeClient: fakeStripe,
+    statusSecret: sharedSecret,
+    disableRateLimit: true,
+    env: { GATEWAY_PROVIDER: 'stripe', NODE_ENV: 'test' },
+    metaCapiConfig: {
+      pixelId: '1679805890559317',
+      accessToken: 'capi_tok',
+      async fetchImpl(u, opts) {
+        capiSent.push(JSON.parse(opts.body));
+        return { ok: true, status: 200, async json() { return {}; } };
+      }
+    }
+  });
+
+  await withServer(appA, async (urlA) => {
+    await withServer(appB, async (urlB) => {
+      const createRes = await fetch(`${urlA}/api/payment/create-payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ campaignId: 5333124, amount: 1, openValue: false, payer: {} })
+      });
+      assert.equal(createRes.status, 200);
+      const created = await createRes.json();
+      assert.ok(created.statusToken);
+
+      // Token adulterado deve ser rejeitado (404) na instância B
+      const badTokRes = await fetch(`${urlB}/api/payment/status/${created.transactionId}?token=tampered.token`);
+      assert.equal(badTokRes.status, 404);
+
+      // Enquanto pendente na Stripe, instância B retorna pending sem creditar
+      const pendRes = await fetch(`${urlB}/api/payment/status/${created.transactionId}?token=${encodeURIComponent(created.statusToken)}`);
+      assert.equal(pendRes.status, 200);
+      assert.equal((await pendRes.json()).status, 'pending');
+      assert.equal(capiSent.length, 0);
+
+      // Após pagamento confirmado na Stripe, instância B consulta stripe.retrieve, confirma e dispara CAPI 1x
+      piStatus = 'succeeded';
+      const paidRes = await fetch(`${urlB}/api/payment/status/${created.transactionId}?token=${encodeURIComponent(created.statusToken)}`);
+      assert.equal(paidRes.status, 200);
+      const paidJson = await paidRes.json();
+      assert.equal(paidJson.status, 'paid');
+      assert.equal(paidJson.pixE2eId, 'E999STRIPE2026');
+      assert.equal(paidJson.metaEventId, created.metaEventId);
+      assert.equal(capiSent.length, 1);
+
+      const campB = await storeB.getCampaignById(5333124);
+      assert.equal(campB.grossCollectedCents, 100);
+      assert.equal(campB.donorsCount, 1);
+    });
+  });
+});

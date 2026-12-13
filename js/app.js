@@ -588,13 +588,14 @@ document.addEventListener('DOMContentLoaded', () => {
     vizionpayCountdownTimer = setInterval(updateTimer, 1000);
   };
 
-  // Polling de Status do Pagamento (somente leitura; saldo só muda no servidor via webhook)
-  const startStatusPolling = (txId) => {
+  // Polling de Status do Pagamento
+  const startStatusPolling = (txId, statusToken = '') => {
     clearInterval(vizionpayPollTimer);
     let handledSuccess = false;
+    const tokenQuery = statusToken ? `?token=${encodeURIComponent(statusToken)}` : '';
     vizionpayPollTimer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/payment/status/${encodeURIComponent(txId)}`);
+        const res = await fetch(`/api/payment/status/${encodeURIComponent(txId)}${tokenQuery}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.status === 'paid' && !handledSuccess) {
@@ -653,7 +654,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('vizionpayStepPix').style.display = 'none';
     document.getElementById('vizionpayStepSuccess').style.display = 'block';
 
-    showToast(`Contribuição de ${formatCurrency(grossVal)} confirmada pelo gateway bancário!`, 'success');
+    showToast(`Doação de ${formatCurrency(grossVal)} confirmada com sucesso! 🎉`, 'success');
     trackMetaEvent('Purchase', {
       content_ids: currentDonationCampaign ? [String(currentDonationCampaign.id)] : [],
       content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Contribuicao VK',
@@ -713,15 +714,15 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('pixKeyInput').value = data.pixCopiaECola;
 
         const statusText = document.getElementById('vizionpayStatusText');
-        if (statusText) statusText.textContent = 'Aguardando liquidação via webhook do gateway...';
+        if (statusText) statusText.textContent = 'Aguardando pagamento no app do seu banco...';
 
         // Alterna para tela de QR Code
         document.getElementById('vizionpayStep1').style.display = 'none';
         document.getElementById('vizionpayStepPix').style.display = 'block';
 
-        // Inicia cronômetro e polling somente leitura
+        // Inicia cronômetro e polling
         startVizionpayCountdown();
-        startStatusPolling(data.transactionId);
+        startStatusPolling(data.transactionId, data.statusToken || '');
 
         trackMetaEvent('AddPaymentInfo', {
           content_ids: currentDonationCampaign ? [String(currentDonationCampaign.id)] : [],

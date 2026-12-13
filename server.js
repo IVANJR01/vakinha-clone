@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const crypto = require('crypto');
 const QRCode = require('qrcode');
 
 const { SupabasePostgresStore, TransactionalMemoryStore } = require('./lib/supabase-store');
@@ -431,6 +432,15 @@ function createApp(options = {}) {
     testEventCode: env.META_TEST_EVENT_CODE || ''
   };
 
+  const ephemeralSecret = crypto.randomBytes(32).toString('hex');
+  const statusTokenSecret = String(
+    options.statusSecret ||
+      env.STATUS_TOKEN_SECRET ||
+      env.STRIPE_SECRET_KEY ||
+      env.ADMIN_AUDIT_TOKEN ||
+      ephemeralSecret
+  ).trim();
+
   function getClientIp(req) {
     const fwd = req.headers['x-forwarded-for'];
     if (typeof fwd === 'string' && fwd.trim()) {
@@ -601,7 +611,8 @@ function createApp(options = {}) {
           store: storeConfig.store,
           gatewayCreateFn: gateway.createCharge,
           provider: gateway.provider,
-          input: data
+          input: data,
+          statusSecret: statusTokenSecret
         });
         sendJson(res, 200, { success: true, ...result });
       } catch (err) {
@@ -621,10 +632,15 @@ function createApp(options = {}) {
         return;
       }
       const txId = pathname.split('/').pop().trim();
+      const statusToken = parsedUrl.searchParams.get('token') || '';
       try {
         const statusData = await getSanitizedTransactionStatus({
           store: storeConfig.store,
-          transactionId: txId
+          transactionId: txId,
+          statusToken,
+          statusSecret: statusTokenSecret,
+          stripeClient,
+          metaCapiConfig
         });
         if (!statusData) {
           sendJson(res, 404, { error: 'Transação não encontrada' });

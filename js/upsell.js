@@ -135,12 +135,13 @@ document.addEventListener('DOMContentLoaded', () => {
     countdownTimer = setInterval(tick, 1000);
   };
 
-  const startPolling = (txId, amount) => {
+  const startPolling = (txId, amount, statusToken = '') => {
     clearInterval(pollTimer);
     let purchaseTracked = false;
+    const tokenQuery = statusToken ? `?token=${encodeURIComponent(statusToken)}` : '';
     pollTimer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/payment/status/${encodeURIComponent(txId)}`);
+        const res = await fetch(`/api/payment/status/${encodeURIComponent(txId)}${tokenQuery}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.status === 'paid') {
@@ -206,7 +207,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('upsellStepPix').style.display = 'block';
 
         startCountdown();
-        startPolling(data.transactionId, amount);
+        startPolling(data.transactionId, amount, data.statusToken || '');
 
         trackMeta('AddPaymentInfo', {
           content_ids: campaign ? [String(campaign.id)] : [],
