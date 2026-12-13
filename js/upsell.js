@@ -172,15 +172,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (generateBtn) {
     generateBtn.addEventListener('click', async () => {
       const amount = selectedAmount >= 1 ? selectedAmount : 30;
-      const payerName = String(document.getElementById('upsellPayerName')?.value || '').trim();
-      const payerEmail = String(document.getElementById('upsellPayerEmail')?.value || '').trim();
-      const payerCpf = String(document.getElementById('upsellPayerCpf')?.value || '').replace(/\D/g, '');
-
-      if (payerName.length < 2 || !payerEmail.includes('@') || !isValidCpfClient(payerCpf)) {
-        alert('Informe nome completo, e-mail válido e CPF válido para emissão do Pix.');
-        return;
-      }
-
       generateBtn.disabled = true;
       generateBtn.textContent = 'GERANDO CÓDIGO PIX...';
 
@@ -195,14 +186,10 @@ document.addEventListener('DOMContentLoaded', () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            campaignId: campaign ? campaign.id : 100101,
+            campaignId: campaign ? campaign.id : 5333124,
             amount,
             openValue: false,
-            payer: {
-              name: payerName,
-              email: payerEmail,
-              cpf: payerCpf
-            },
+            payer: {},
             method: 'pix'
           })
         });

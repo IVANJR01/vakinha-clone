@@ -344,21 +344,6 @@ src="https://www.facebook.com/tr?id=1679805890559317&ev=PageView&noscript=1"
             <input type="number" id="upsellCustomInput" min="1" step="1" value="30" inputmode="numeric" placeholder="Outro valor (mín. R$ 1)" />
           </div>
 
-          <div style="display:grid; gap:10px; margin-bottom:14px;">
-            <input type="text" id="upsellPayerName" required placeholder="Nome completo do pagador" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px;" />
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-              <input type="email" id="upsellPayerEmail" required placeholder="Seu e-mail" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px;" />
-              <input type="text" id="upsellPayerCpf" required placeholder="CPF (somente números)" inputmode="numeric" maxlength="14" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px;" />
-            </div>
-          </div>
-
-          <div id="upsellTransparencyBox" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin-bottom:16px; font-size:12.5px; color:#334155; line-height:1.55;">
-            <div style="display:flex; justify-content:space-between;"><span>Nova contribuição opcional:</span><strong id="upsellTpGross">R$ 30,00</strong></div>
-            <div style="display:flex; justify-content:space-between;"><span>Comissão da plataforma (6,99%):</span><span id="upsellTpFee">R$ 2,10</span></div>
-            <div style="display:flex; justify-content:space-between; color:#0f766e;"><span>Líquido para a campanha:</span><strong id="upsellTpNet">R$ 27,90</strong></div>
-            <div style="margin-top:6px;"><strong>Operador:</strong> <span id="upsellTpOperator">VK Solidária</span> • <strong>Repasse:</strong> em até 5 dias úteis após liquidação bancária.</div>
-          </div>
-
           <button type="button" class="upsell-submit-btn" id="upsellGeneratePixBtn">
             GERAR PIX DE R$ 30,00
           </button>

@@ -334,35 +334,14 @@ src="https://www.facebook.com/tr?id=1679805890559317&ev=PageView&noscript=1"
             </div>
           </div>
 
-          <!-- Identificação do Pagador -->
-          <div class="checkout-section" style="display:grid; gap:10px;">
-            <label class="checkout-label" style="margin-bottom:0;">3. Identificação do doador (exigida para emissão do Pix):</label>
-            <input type="text" id="payerNameInput" required placeholder="Nome completo" autocomplete="name" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; font-size:14px;" />
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-              <input type="email" id="payerEmailInput" required placeholder="Seu e-mail" autocomplete="email" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; font-size:14px;" />
-              <input type="text" id="payerCpfInput" required placeholder="CPF (somente números)" inputmode="numeric" maxlength="14" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; font-size:14px;" />
-            </div>
-          </div>
-
-          <!-- Transparência Financeira Pré-Pagamento -->
-          <div id="checkoutTransparencyBox" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin-bottom:14px; font-size:12.5px; color:#334155; line-height:1.55;">
-            <div style="display:flex; justify-content:space-between;"><span>Valor da contribuição:</span><strong id="tpGross">R$ 25,00</strong></div>
-            <div style="display:flex; justify-content:space-between;"><span>Comissão da plataforma (<span id="tpFeePct">6,99%</span>):</span><span id="tpFee">R$ 1,75</span></div>
-            <div style="display:flex; justify-content:space-between; color:#0f766e;"><span>Valor líquido para a campanha:</span><strong id="tpNet">R$ 23,25</strong></div>
-            <hr style="border:none; border-top:1px solid #e2e8f0; margin:7px 0;" />
-            <div><strong>Operador:</strong> <span id="tpOperator">VK Solidária</span></div>
-            <div><strong>Beneficiário:</strong> <span id="tpBeneficiary">-</span></div>
-            <div><strong>Repasse:</strong> <span id="tpPayoutTerms">Em até 5 dias úteis após liquidação bancária confirmada.</span></div>
-          </div>
-
           <!-- Botão de Ação -->
           <button type="button" class="btn-vizionpay-primary" id="btnProceedVizionpay">
-            <span class="btn-text">Gerar Pix com Valor Exato</span>
+            <span class="btn-text">Continuar para Doação Pix</span>
             <span class="btn-subtext" id="btnAmountPreview">Total: R$ 25,00</span>
           </button>
 
           <div class="vizionpay-footer-info">
-            🔒 Ambiente criptografado com certificado SSL de 256 bits.
+            🔒 Ambiente criptografado SSL 256-bit • <a href="/termos.html" style="color:inherit; text-decoration:underline;">Termos e taxas</a>
           </div>
         </div>
 

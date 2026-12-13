@@ -146,7 +146,7 @@ function createGatewayClient({ env = process.env, stripeClient = null } = {}) {
             currency: 'BRL',
             amount: amountBRL,
             name: payer.name,
-            document: payer.cpf,
+            ...(payer.cpf ? { document: payer.cpf } : {}),
             description: `Contribuicao VK - ${publicCode}`,
             external_id: transactionId,
             webhook_url: `${siteUrl}/api/webhooks/xpag`
@@ -182,7 +182,7 @@ function createGatewayClient({ env = process.env, stripeClient = null } = {}) {
             customer: {
               name: payer.name,
               email: payer.email,
-              document: payer.cpf
+              ...(payer.cpf ? { document: payer.cpf } : {})
             },
             cart: [
               {
@@ -226,7 +226,7 @@ function createGatewayClient({ env = process.env, stripeClient = null } = {}) {
             client: {
               name: payer.name,
               email: payer.email,
-              document: payer.cpf
+              ...(payer.cpf ? { document: payer.cpf } : {})
             },
             products: [
               {
@@ -279,17 +279,18 @@ function buildDefaultStore(env = process.env) {
   if (supabaseUrl && serviceRoleKey) {
     return {
       isPersistentDb: true,
+      isSupabase: true,
       store: new SupabasePostgresStore({ supabaseUrl, serviceRoleKey })
     };
   }
 
-  const isProdRuntime = env.VERCEL === '1' || env.NODE_ENV === 'production';
-  if (isProdRuntime) {
-    return { isPersistentDb: false, store: null };
+  if (String(env.REQUIRE_PERSISTENT_DB || '').toLowerCase() === 'true') {
+    return { isPersistentDb: false, isSupabase: false, store: null };
   }
 
   return {
     isPersistentDb: true,
+    isSupabase: false,
     store: new TransactionalMemoryStore({ campaigns: loadDefaultCatalogZeroed() })
   };
 }
@@ -310,7 +311,7 @@ function createApp(options = {}) {
   }
 
   const storeConfig = options.store
-    ? { isPersistentDb: true, store: options.store }
+    ? { isPersistentDb: true, isSupabase: true, store: options.store }
     : buildDefaultStore(env);
 
   const gateway = options.gateway || createGatewayClient({ env, stripeClient });
@@ -625,6 +626,16 @@ function createApp(options = {}) {
 
     // Listagem pública de campanhas (somente campos públicos, sem dados pessoais)
     if (pathname === '/api/campaigns' && req.method === 'GET') {
+      if (!storeConfig.isSupabase && storeConfig.store) {
+        try {
+          const raw = fs.readFileSync(path.join(PUBLIC_DIR, 'data_campaigns.json'), 'utf-8');
+          const staticList = JSON.parse(raw);
+          sendJson(res, 200, Array.isArray(staticList) ? staticList : []);
+          return;
+        } catch {
+          // fallback abaixo
+        }
+      }
       if (storeConfig.store) {
         try {
           const list = await storeConfig.store.listActiveCampaigns();

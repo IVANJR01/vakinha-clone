@@ -163,5 +163,21 @@ test('Meta CAPI dispara Purchase uma única vez via webhook autenticado e dedupl
     });
     assert.equal(okContact.status, 201);
     assert.equal(store.contactMessages.length, 1);
+
+    // 6. Checkout direto sem preencher nome/email/CPF (1-clique) gera Pix com valor exato
+    const directRes = await fetch(`${baseUrl}/api/payment/create-payment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        campaignId: 100101,
+        amount: 25,
+        openValue: true,
+        payer: {}
+      })
+    });
+    assert.equal(directRes.status, 200);
+    const directData = await directRes.json();
+    assert.equal(directData.openValue, false);
+    assert.equal(directData.transparency.grossCents, 2500);
   });
 });

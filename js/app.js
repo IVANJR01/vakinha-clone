@@ -681,15 +681,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const payerName = String(document.getElementById('payerNameInput')?.value || '').trim();
-      const payerEmail = String(document.getElementById('payerEmailInput')?.value || '').trim();
-      const payerCpf = String(document.getElementById('payerCpfInput')?.value || '').replace(/\D/g, '');
-
-      if (payerName.length < 2 || !payerEmail.includes('@') || !isValidCpfClient(payerCpf)) {
-        showToast('Informe nome completo, e-mail válido e CPF válido para gerar o Pix.', 'warning');
-        return;
-      }
-
       // Feedback de carregamento
       btnProceedVizionpay.disabled = true;
       btnProceedVizionpay.querySelector('.btn-text').textContent = 'Gerando código Pix...';
@@ -702,11 +693,7 @@ document.addEventListener('DOMContentLoaded', () => {
             campaignId: currentDonationCampaign ? currentDonationCampaign.id : null,
             amount: amount,
             openValue: false,
-            payer: {
-              name: payerName,
-              email: payerEmail,
-              cpf: payerCpf
-            },
+            payer: {},
             method: selectedMethod
           })
         });
@@ -749,7 +736,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast(err.message || 'Erro ao gerar código Pix. Tente novamente.', 'error');
       } finally {
         btnProceedVizionpay.disabled = false;
-        btnProceedVizionpay.querySelector('.btn-text').textContent = 'Gerar Pix com Valor Exato';
+        btnProceedVizionpay.querySelector('.btn-text').textContent = 'Continuar para Doação Pix';
       }
     });
   }

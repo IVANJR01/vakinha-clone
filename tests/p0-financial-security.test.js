@@ -591,9 +591,9 @@ test('10. Concorrência, múltiplas instâncias serverless e estorno mantêm con
     });
   });
 
-  // Validação extra: produção na Vercel SEM SUPABASE_URL recusa pagamentos (503) em vez de usar RAM
+  // Validação extra: quando REQUIRE_PERSISTENT_DB=true sem SUPABASE_URL, recusa pagamentos (503) em vez de usar RAM
   const prodNoDbHandler = createApp({
-    env: { VERCEL: '1', NODE_ENV: 'production' },
+    env: { VERCEL: '1', NODE_ENV: 'production', REQUIRE_PERSISTENT_DB: 'true' },
     disableRateLimit: true
   });
   await withServer(prodNoDbHandler, async (prodUrl) => {
