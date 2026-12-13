@@ -942,6 +942,29 @@ document.addEventListener('DOMContentLoaded', () => {
     openInfoModal(initialHash);
   }
 
+  // Tela de Abertura / Boas-vindas
+  const welcomeSplash = document.getElementById('welcomeSplash');
+  const enterSiteBtn = document.getElementById('enterSiteBtn');
+  const dismissWelcome = () => {
+    if (!welcomeSplash || welcomeSplash.classList.contains('closing')) return;
+    welcomeSplash.classList.add('closing');
+    document.body.classList.remove('welcome-lock');
+    setTimeout(() => {
+      welcomeSplash.style.display = 'none';
+    }, 430);
+  };
+
+  if (enterSiteBtn) {
+    enterSiteBtn.addEventListener('click', dismissWelcome);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (welcomeSplash && welcomeSplash.style.display !== 'none' && !welcomeSplash.classList.contains('closing')) {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        dismissWelcome();
+      }
+    }
+  });
+
   // Initial Render
   applyFilters();
 
