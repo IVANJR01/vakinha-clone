@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const crypto = require('node:crypto');
 
-const { createApp } = require('../server');
+const { createApp, createGatewayClient } = require('../server');
 const { TransactionalMemoryStore } = require('../lib/supabase-store');
 
 const TEST_VALID_CPF = '52998224725';
@@ -180,4 +180,40 @@ test('Meta CAPI dispara Purchase uma única vez via webhook autenticado e dedupl
     assert.equal(directData.openValue, false);
     assert.equal(directData.transparency.grossCents, 2500);
   });
+});
+
+test('Stripe Pix usa Tentativa 1 (return_url) e Tentativa 2 (payment_method_types sem return_url) corretamente', async () => {
+  const calls = [];
+  const fakeStripe = {
+    paymentIntents: {
+      async create(params) {
+        calls.push(params);
+        if (!params.payment_method_types) {
+          throw new Error('return_url requires automatic_payment_methods');
+        }
+        return {
+          id: 'pi_test_pix_123',
+          next_action: {
+            pix_display_qr_code: {
+              data: '00020126330014br.gov.bcb.pix0111stripe@vakbr520400005303986540525.005802BR5906STRIPE6009SAO PAULO62070503VK16304ABCD',
+              image_url_png: 'https://qr.stripe.com/test.png'
+            }
+          }
+        };
+      }
+    }
+  };
+  const gw = createGatewayClient({ env: { GATEWAY_PROVIDER: 'stripe', SITE_URL: 'https://www.vakbr.org' }, stripeClient: fakeStripe });
+  const charge = await gw.createCharge({
+    transactionId: 'tx_1',
+    publicCode: 'VK-TEST-1',
+    amountBRL: 25,
+    amountCents: 2500,
+    payer: { name: 'Apoiador Direto', email: 'nao-informado@vakbr.org', cpf: null }
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].return_url, 'https://www.vakbr.org/');
+  assert.deepEqual(calls[1].payment_method_types, ['pix']);
+  assert.equal(calls[1].return_url, undefined);
+  assert.equal(charge.providerTxId, 'pi_test_pix_123');
 });

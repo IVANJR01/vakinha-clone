@@ -58,6 +58,50 @@ function parseJsonSafe(rawBuffer) {
   return JSON.parse(str);
 }
 
+function computeCRC16(payload) {
+  let crc = 0xffff;
+  for (let i = 0; i < payload.length; i++) {
+    crc ^= payload.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xffff;
+      } else {
+        crc = (crc << 1) & 0xffff;
+      }
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+function generateExactEmvPixPayload({ key, amountBRL, name = 'VK SOLIDARIA', city = 'SAO PAULO', txId = 'VKPIX' }) {
+  const cleanName = String(name || 'VK SOLIDARIA')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .slice(0, 25);
+  const cleanCity = String(city || 'SAO PAULO')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .slice(0, 15);
+  const cleanKey = String(key || '').trim();
+  const cleanTxId = String(txId || 'VKPIX').replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || 'VKPIX';
+
+  const formatField = (id, val) => `${id}${String(val.length).padStart(2, '0')}${val}`;
+  const gui = formatField('00', 'br.gov.bcb.pix');
+  const pixKeyField = formatField('01', cleanKey);
+  const merchantAccountInfo = formatField('26', `${gui}${pixKeyField}`);
+  const mcc = formatField('52', '0000');
+  const currency = formatField('53', '986');
+  const amt = formatField('54', Number(amountBRL).toFixed(2));
+  const country = formatField('58', 'BR');
+  const merName = formatField('59', cleanName);
+  const merCity = formatField('60', cleanCity);
+  const additionalDataField = formatField('62', formatField('05', cleanTxId));
+  const rawPayload = `000201${merchantAccountInfo}${mcc}${currency}${amt}${country}${merName}${merCity}${additionalDataField}6304`;
+  return `${rawPayload}${computeCRC16(rawPayload)}`;
+}
+
 function createGatewayClient({ env = process.env, stripeClient = null } = {}) {
   const provider = String(env.GATEWAY_PROVIDER || 'stripe').toLowerCase().trim();
   const siteUrl = String(env.SITE_URL || 'http://localhost:3000').replace(/\/+$/, '');
@@ -105,31 +149,59 @@ function createGatewayClient({ env = process.env, stripeClient = null } = {}) {
   return {
     provider,
     async createCharge({ transactionId, publicCode, amountBRL, amountCents, payer }) {
+      let lastReason = null;
+
       if (provider === 'stripe') {
-        if (!stripeClient) return null;
-        try {
-          const pi = await stripeClient.paymentIntents.create({
-            amount: amountCents,
-            currency: 'brl',
-            payment_method_types: ['pix'],
-            payment_method_data: { type: 'pix' },
-            confirm: true,
-            return_url: `${siteUrl}/`,
-            description: `Contribuicao VK - ${publicCode}`,
-            metadata: {
-              transactionId,
-              publicCode
+        if (!stripeClient) {
+          lastReason = 'stripe_key_missing';
+        } else {
+          try {
+            let pi = null;
+            // Tentativa 1: API moderna Stripe (payment_method_data + return_url, sem payment_method_types)
+            try {
+              pi = await stripeClient.paymentIntents.create({
+                amount: amountCents,
+                currency: 'brl',
+                payment_method_data: { type: 'pix' },
+                confirm: true,
+                return_url: `${siteUrl}/`,
+                description: `Contribuicao VK - ${publicCode}`,
+                metadata: {
+                  transactionId,
+                  publicCode,
+                  identifier: publicCode
+                }
+              });
+            } catch (modernErr) {
+              // Tentativa 2: payment_method_types explícito sem return_url
+              pi = await stripeClient.paymentIntents.create({
+                amount: amountCents,
+                currency: 'brl',
+                payment_method_types: ['pix'],
+                payment_method_data: { type: 'pix' },
+                confirm: true,
+                description: `Contribuicao VK - ${publicCode}`,
+                metadata: {
+                  transactionId,
+                  publicCode,
+                  identifier: publicCode
+                }
+              });
             }
-          });
-          const pixData = pi?.next_action?.pix_display_qr_code;
-          if (!pixData?.data) return null;
-          return {
-            providerTxId: pi.id,
-            pixCopyPaste: pixData.data,
-            qrCodeDataUrl: pixData.image_url_png || (await toQrDataUrl(pixData.data))
-          };
-        } catch {
-          return null;
+
+            const pixData = pi?.next_action?.pix_display_qr_code;
+            if (pixData?.data) {
+              return {
+                providerTxId: pi.id,
+                pixCopyPaste: pixData.data,
+                qrCodeDataUrl: pixData.image_url_png || (await toQrDataUrl(pixData.data))
+              };
+            }
+            lastReason = `stripe_missing_qr:${pi?.status || 'unknown'}`;
+          } catch (stripeErr) {
+            lastReason = `stripe_api_error:${stripeErr?.code || stripeErr?.type || stripeErr?.message || 'unknown'}`;
+            console.warn('⚠️ Stripe Pix Error:', stripeErr?.message || stripeErr);
+          }
         }
       }
 
@@ -248,6 +320,34 @@ function createGatewayClient({ env = process.env, stripeClient = null } = {}) {
             ? d.pix.base64
             : await toQrDataUrl(d.pix.code)
         };
+      }
+
+      // Fallback EMV BACEN com valor exato (somente quando PIX_KEY real estiver configurado no env)
+      const configuredPixKey = String(env.PIX_KEY || '').trim();
+      if (
+        (provider === 'emv' || env.ALLOW_EMV_FALLBACK === 'true' || configuredPixKey) &&
+        configuredPixKey &&
+        configuredPixKey !== 'doacao@vakinha.com.br'
+      ) {
+        const emvCode = generateExactEmvPixPayload({
+          key: configuredPixKey,
+          amountBRL,
+          name: env.PIX_RECEIVER_NAME || 'VK SOLIDARIA',
+          city: env.PIX_CITY || 'SAO PAULO',
+          txId: publicCode
+        });
+        return {
+          providerTxId: publicCode,
+          pixCopyPaste: emvCode,
+          qrCodeDataUrl: await toQrDataUrl(emvCode)
+        };
+      }
+
+      if (lastReason) {
+        const err = new Error('Serviço Pix temporariamente indisponível. Nenhuma cobrança foi gerada.');
+        err.status = 503;
+        err.reason = lastReason;
+        throw err;
       }
 
       return null;
@@ -506,7 +606,10 @@ function createApp(options = {}) {
         sendJson(res, 200, { success: true, ...result });
       } catch (err) {
         const status = err.status || 400;
-        sendJson(res, status, { error: err.message || 'Erro ao gerar cobrança Pix.' });
+        sendJson(res, status, {
+          error: err.message || 'Erro ao gerar cobrança Pix.',
+          ...(err.reason ? { reason: err.reason } : {})
+        });
       }
       return;
     }
@@ -765,6 +868,7 @@ const server = http.createServer(requestHandler);
 module.exports = requestHandler;
 module.exports.server = server;
 module.exports.createApp = createApp;
+module.exports.createGatewayClient = createGatewayClient;
 
 if (require.main === module) {
   server.listen(PORT, () => {
