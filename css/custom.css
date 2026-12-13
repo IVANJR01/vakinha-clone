@@ -1,4 +1,4 @@
-/* Estilos complementares e interações para o clone do Vakinha */
+/* Estilos complementares e interações da plataforma VakBR */
 :root {
   --vk-green: #24ca68;
   --vk-green-dark: #009d4e;
@@ -874,8 +874,8 @@ body {
   display: block;
 }
 
-/* Footer Vakinha Oficial */
-.vakinha-footer {
+/* Footer VakBR */
+.platform-footer {
   background: #212529;
   color: #a0a0a0;
   padding: 60px 0 20px;
@@ -2175,7 +2175,7 @@ body {
   }
 
   /* -------------------------------------------------------------------------
-     5. BOTÃO CARREGAR MAIS VAQUINHAS
+     5. BOTÃO CARREGAR MAIS CAMPANHAS
      ------------------------------------------------------------------------- */
   .load-more-section {
     margin-top: 24px !important;
@@ -2451,7 +2451,7 @@ body {
   /* -------------------------------------------------------------------------
      9. RODAPÉ (FOOTER)
      ------------------------------------------------------------------------- */
-  .vakinha-footer {
+  .platform-footer {
     padding: 36px 16px max(36px, env(safe-area-inset-bottom)) 16px !important;
   }
 

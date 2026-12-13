@@ -1,14 +1,29 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const campaigns = typeof VAKINHA_CAMPAIGNS !== 'undefined' ? VAKINHA_CAMPAIGNS : [];
+  let campaigns = typeof PLATFORM_CAMPAIGNS !== 'undefined' ? PLATFORM_CAMPAIGNS : [];
   const params = new URLSearchParams(window.location.search);
   const requestedId = parseInt(params.get('v') || params.get('campanha') || '', 10);
   const requestedAmount = parseFloat(params.get('valor') || '');
 
-  const campaign = (!isNaN(requestedId) && campaigns.find((c) => c.id === requestedId)) || campaigns[0] || null;
+  let campaign = (!isNaN(requestedId) && campaigns.find((c) => c.id === requestedId)) || campaigns[0] || null;
   let selectedAmount = Number.isFinite(requestedAmount) && requestedAmount >= 1 ? Math.round(requestedAmount) : 30;
   let pollTimer = null;
   let countdownTimer = null;
   let countdownSeconds = 15 * 60;
+
+  const isValidCpfClient = (cpfRaw) => {
+    const cpf = String(cpfRaw || '').replace(/\D/g, '');
+    if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+    let sum = 0;
+    for (let i = 0; i < 9; i++) sum += Number(cpf[i]) * (10 - i);
+    let rem = 11 - (sum % 11);
+    if (rem >= 10) rem = 0;
+    if (rem !== Number(cpf[9])) return false;
+    sum = 0;
+    for (let i = 0; i < 10; i++) sum += Number(cpf[i]) * (11 - i);
+    rem = 11 - (sum % 11);
+    if (rem >= 10) rem = 0;
+    return rem === Number(cpf[10]);
+  };
 
   const formatBRL = (val) => new Intl.NumberFormat('pt-BR', {
     style: 'currency',
@@ -18,8 +33,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const trackMeta = (eventName, data) => {
     try {
       if (typeof window.fbq === 'function') {
-        if (data) window.fbq('track', eventName, data);
-        else window.fbq('track', eventName);
+        if (data && data.eventID) {
+          const { eventID, ...cleanData } = data;
+          window.fbq('track', eventName, cleanData, { eventID });
+        } else if (data) {
+          window.fbq('track', eventName, data);
+        } else {
+          window.fbq('track', eventName);
+        }
       }
     } catch (e) {}
   };
@@ -30,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const titleEl = document.getElementById('upsellCampaignTitle');
     const progEl = document.getElementById('upsellCampaignProgress');
 
-    if (thumbEl && /^https?:\/\//i.test(campaign.image || '')) {
+    if (thumbEl && /^(https?:\/\/|assets\/)/i.test(campaign.image || '')) {
       thumbEl.src = campaign.image;
     }
     if (catEl) catEl.textContent = campaign.categoryName || 'Campanha solidária';
@@ -49,6 +70,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (customInput) customInput.value = val > 0 ? String(val) : '';
     if (generateBtn) {
       generateBtn.textContent = `GERAR PIX DE ${formatBRL(val > 0 ? val : 1)}`;
+    }
+    const grossCents = Math.round((val > 0 ? val : 1) * 100);
+    const feeBps = Number(campaign?.organization?.platformFeeBps ?? 699);
+    const feeCents = Math.round((grossCents * feeBps) / 10000);
+    const netCents = grossCents - feeCents;
+    const tpGross = document.getElementById('upsellTpGross');
+    const tpFee = document.getElementById('upsellTpFee');
+    const tpNet = document.getElementById('upsellTpNet');
+    const tpOp = document.getElementById('upsellTpOperator');
+    if (tpGross) tpGross.textContent = formatBRL(grossCents / 100);
+    if (tpFee) tpFee.textContent = formatBRL(feeCents / 100);
+    if (tpNet) tpNet.textContent = formatBRL(netCents / 100);
+    if (tpOp && campaign?.organization) {
+      tpOp.textContent = campaign.organization.legalName
+        ? `${campaign.organization.legalName}${campaign.organization.cnpj ? ' • CNPJ ' + campaign.organization.cnpj : ''}`
+        : (campaign.organization.tradeName || 'VK Solidária');
     }
     tierButtons.forEach((btn) => {
       btn.classList.toggle('active', parseFloat(btn.dataset.val) === val);
@@ -100,23 +137,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const startPolling = (txId, amount) => {
     clearInterval(pollTimer);
+    let purchaseTracked = false;
     pollTimer = setInterval(async () => {
       try {
         const res = await fetch(`/api/payment/status/${encodeURIComponent(txId)}`);
         if (!res.ok) return;
         const data = await res.json();
-        if (data.status === 'paid' || data.status === 'confirmed') {
+        if (data.status === 'paid') {
           clearInterval(pollTimer);
           clearInterval(countdownTimer);
           document.getElementById('upsellStepSelect').style.display = 'none';
           document.getElementById('upsellStepPix').style.display = 'none';
           document.getElementById('upsellStepSuccess').style.display = 'block';
-          trackMeta('Purchase', {
-            content_ids: campaign ? [String(campaign.id)] : [],
-            content_name: campaign ? `${campaign.title} (Upsell)` : 'Upsell Solidario',
-            currency: 'BRL',
-            value: Number(amount) || 0
-          });
+          if (!purchaseTracked) {
+            purchaseTracked = true;
+            trackMeta('Purchase', {
+              content_ids: campaign ? [String(campaign.id)] : [],
+              content_name: campaign ? `${campaign.title} (Contribuição Adicional)` : 'Contribuicao Adicional VK',
+              currency: 'BRL',
+              value: (Number(data.grossCents || 0) / 100) || Number(amount) || 0,
+              eventID: data.metaEventId || undefined
+            });
+          }
+        } else if (data.status === 'canceled' || data.status === 'amount_mismatch') {
+          clearInterval(pollTimer);
+          clearInterval(countdownTimer);
+          const st = document.getElementById('upsellStatusText');
+          if (st) st.textContent = 'Cobrança cancelada ou inválida. Gere uma nova contribuição.';
         }
       } catch (e) {}
     }, 2500);
@@ -125,6 +172,15 @@ document.addEventListener('DOMContentLoaded', () => {
   if (generateBtn) {
     generateBtn.addEventListener('click', async () => {
       const amount = selectedAmount >= 1 ? selectedAmount : 30;
+      const payerName = String(document.getElementById('upsellPayerName')?.value || '').trim();
+      const payerEmail = String(document.getElementById('upsellPayerEmail')?.value || '').trim();
+      const payerCpf = String(document.getElementById('upsellPayerCpf')?.value || '').replace(/\D/g, '');
+
+      if (payerName.length < 2 || !payerEmail.includes('@') || !isValidCpfClient(payerCpf)) {
+        alert('Informe nome completo, e-mail válido e CPF válido para emissão do Pix.');
+        return;
+      }
+
       generateBtn.disabled = true;
       generateBtn.textContent = 'GERANDO CÓDIGO PIX...';
 
@@ -139,21 +195,20 @@ document.addEventListener('DOMContentLoaded', () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            campaignId: campaign ? campaign.id : 1,
+            campaignId: campaign ? campaign.id : 100101,
             amount,
-            openValue: true,
+            openValue: false,
             payer: {
-              name: 'Apoiador Anônimo',
-              email: 'contato@vakbr.org',
-              cpf: '',
-              phone: ''
+              name: payerName,
+              email: payerEmail,
+              cpf: payerCpf
             },
             method: 'pix'
           })
         });
 
-        if (!res.ok) throw new Error('Falha ao gerar Pix');
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Falha ao gerar Pix');
 
         document.getElementById('upsellPixAmount').textContent = formatBRL(amount);
         document.getElementById('upsellQrImg').src = data.qrCodeDataUrl;

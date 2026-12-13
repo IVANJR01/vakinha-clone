@@ -1,7 +1,34 @@
-// Vakinha Clone Application Logic
+// VK Solidária Platform Application Logic
 document.addEventListener('DOMContentLoaded', () => {
   // App State
-  let campaigns = [...VAKINHA_CAMPAIGNS];
+  let campaigns = typeof PLATFORM_CAMPAIGNS !== 'undefined' ? [...PLATFORM_CAMPAIGNS] : [];
+
+  const isValidCpfClient = (cpfRaw) => {
+    const cpf = String(cpfRaw || '').replace(/\D/g, '');
+    if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+    let sum = 0;
+    for (let i = 0; i < 9; i++) sum += Number(cpf[i]) * (10 - i);
+    let rem = 11 - (sum % 11);
+    if (rem >= 10) rem = 0;
+    if (rem !== Number(cpf[9])) return false;
+    sum = 0;
+    for (let i = 0; i < 10; i++) sum += Number(cpf[i]) * (11 - i);
+    rem = 11 - (sum % 11);
+    if (rem >= 10) rem = 0;
+    return rem === Number(cpf[10]);
+  };
+
+  const refreshCampaignsFromServer = async () => {
+    try {
+      const res = await fetch('/api/campaigns');
+      if (!res.ok) return;
+      const serverList = await res.json();
+      if (Array.isArray(serverList) && serverList.length > 0) {
+        campaigns = serverList;
+        applyFilters();
+      }
+    } catch (e) {}
+  };
   let filteredCampaigns = [...campaigns];
   let currentPage = 1;
   const itemsPerPage = 9;
@@ -90,7 +117,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const trackMetaEvent = (eventName, params) => {
     try {
       if (typeof window.fbq === 'function') {
-        if (params) {
+        if (params && params.eventID) {
+          const { eventID, ...cleanParams } = params;
+          window.fbq('track', eventName, cleanParams, { eventID });
+        } else if (params) {
           window.fbq('track', eventName, params);
         } else {
           window.fbq('track', eventName);
@@ -167,13 +197,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const visibleCount = currentPage * itemsPerPage;
     const itemsToDisplay = filteredCampaigns.slice(0, visibleCount);
 
-    countBadge.textContent = `${filteredCampaigns.length} vaquinhas encontradas`;
+    countBadge.textContent = `${filteredCampaigns.length} campanhas encontradas`;
 
     if (itemsToDisplay.length === 0) {
       grid.innerHTML = `
         <div class="empty-state">
           <div class="empty-state-icon">🔍</div>
-          <h3>Nenhuma vaquinha encontrada</h3>
+          <h3>Nenhuma campanha encontrada</h3>
           <p>Tente ajustar a sua busca ou remover alguns filtros para encontrar mais causas.</p>
           <button class="btn-create-campaign" onclick="resetFilters()">Limpar filtros</button>
         </div>
@@ -193,8 +223,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const safeCreator = escapeHtml(c.creator);
       const safeCity = escapeHtml(c.city);
       const safeState = escapeHtml(c.state);
-      const safeImage = sanitizeUrl(c.image, 'https://static.vakinha.com.br/static/v4/vaquinha_default.png?ims=700x410');
-      const safeCreatorAvatar = sanitizeUrl(c.creatorAvatar, 'https://ui-avatars.com/api/?background=009D4E&color=fff&name=V');
+      const safeImage = sanitizeUrl(c.image, 'assets/cover-padrao.svg');
+      const safeCreatorAvatar = sanitizeUrl(c.creatorAvatar, 'assets/avatar-1.svg');
 
       return `
         <article class="campaign-card" data-id="${safeId}">
@@ -204,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
               src="${safeImage}" 
               alt="${safeTitle}" 
               loading="lazy" 
-              onerror="this.onerror=null; this.src='https://static.vakinha.com.br/static/v4/vaquinha_default.png?ims=700x410';"
+              onerror="this.onerror=null; this.src='assets/cover-padrao.svg';"
             />
             <button 
               type="button" 
@@ -229,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </h2>
 
             <div class="card-creator-row">
-              <img class="card-creator-avatar" src="${safeCreatorAvatar}" alt="${safeCreator}" onerror="this.src='https://ui-avatars.com/api/?background=009D4E&color=fff&name=V';" />
+              <img class="card-creator-avatar" src="${safeCreatorAvatar}" alt="${safeCreator}" onerror="this.src='assets/avatar-1.svg';" />
               <span class="card-creator-info">Por <strong>${safeCreator}</strong></span>
             </div>
 
@@ -246,7 +276,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="card-stats-footer">
               <div class="donor-avatars-group" title="${Number(c.donorsCount) || 0} pessoas já ajudaram">
                 ${(c.donorAvatars || []).slice(0, 3).map(avatar => `
-                  <img src="${sanitizeUrl(avatar, 'https://ui-avatars.com/api/?background=009D4E&color=fff&name=D')}" alt="Doador" onerror="this.src='https://ui-avatars.com/api/?background=009D4E&color=fff&name=D';" />
+                  <img src="${sanitizeUrl(avatar, 'assets/avatar-2.svg')}" alt="Doador" onerror="this.src='assets/avatar-2.svg';" />
                 `).join('')}
                 <span class="donors-count-text">${(Number(c.donorsCount) || 0).toLocaleString('pt-BR')} doações</span>
               </div>
@@ -264,7 +294,7 @@ document.addEventListener('DOMContentLoaded', () => {
       loadMoreBtn.style.display = 'none';
     } else {
       loadMoreBtn.style.display = 'inline-flex';
-      loadMoreBtn.textContent = `Carregar mais vaquinhas (${filteredCampaigns.length - visibleCount} restantes)`;
+      loadMoreBtn.textContent = `Carregar mais campanhas (${filteredCampaigns.length - visibleCount} restantes)`;
     }
   };
 
@@ -277,7 +307,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (likedCampaigns.has(id)) {
       likedCampaigns.delete(id);
       c.stickersCount = Math.max(0, (c.stickersCount || 1) - 1);
-      showToast('Coração removido da vaquinha.');
+      showToast('Coração removido da campanha.');
     } else {
       likedCampaigns.add(id);
       c.stickersCount = (c.stickersCount || 0) + 1;
@@ -337,7 +367,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Load More Button
   loadMoreBtn.addEventListener('click', () => {
     loadMoreBtn.classList.add('loading');
-    loadMoreBtn.textContent = 'Carregando vaquinhas...';
+    loadMoreBtn.textContent = 'Carregando campanhas...';
     setTimeout(() => {
       currentPage++;
       renderGrid();
@@ -380,11 +410,11 @@ document.addEventListener('DOMContentLoaded', () => {
           url: shareUrl
         }).catch(() => {
           navigator.clipboard.writeText(shareUrl);
-          showToast('Link da vaquinha copiado com sucesso! 📋', 'success');
+          showToast('Link da campanha copiado com sucesso! 📋', 'success');
         });
       } else {
         navigator.clipboard.writeText(shareUrl);
-        showToast('Link da vaquinha copiado com sucesso! 📋', 'success');
+        showToast('Link da campanha copiado com sucesso! 📋', 'success');
       }
     };
 
@@ -415,11 +445,42 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Atualizar preview do valor no botão
+  // Atualizar preview do valor e transparência pré-pagamento
   const updateAmountDisplays = (val) => {
+    const safeVal = Number(val) > 0 ? Number(val) : 0;
     const preview = document.getElementById('btnAmountPreview');
     if (preview) {
-      preview.textContent = `Total: ${formatCurrency(val)}`;
+      preview.textContent = `Total: ${formatCurrency(safeVal)}`;
+    }
+    const feeBps = Number(currentDonationCampaign?.organization?.platformFeeBps ?? 699);
+    const grossCents = Math.round(safeVal * 100);
+    const feeCents = Math.round((grossCents * feeBps) / 10000);
+    const netCents = Math.max(0, grossCents - feeCents);
+
+    const tpGross = document.getElementById('tpGross');
+    const tpFeePct = document.getElementById('tpFeePct');
+    const tpFee = document.getElementById('tpFee');
+    const tpNet = document.getElementById('tpNet');
+    const tpOperator = document.getElementById('tpOperator');
+    const tpBeneficiary = document.getElementById('tpBeneficiary');
+    const tpPayoutTerms = document.getElementById('tpPayoutTerms');
+
+    if (tpGross) tpGross.textContent = formatCurrency(grossCents / 100);
+    if (tpFeePct) tpFeePct.textContent = `${(feeBps / 100).toFixed(2).replace('.', ',')}%`;
+    if (tpFee) tpFee.textContent = formatCurrency(feeCents / 100);
+    if (tpNet) tpNet.textContent = formatCurrency(netCents / 100);
+
+    const org = currentDonationCampaign?.organization || {};
+    if (tpOperator) {
+      tpOperator.textContent = org.legalName
+        ? `${org.legalName}${org.cnpj ? ' (CNPJ ' + org.cnpj + ')' : ''}`
+        : (org.tradeName || 'VK Solidária');
+    }
+    if (tpBeneficiary && currentDonationCampaign) {
+      tpBeneficiary.textContent = currentDonationCampaign.beneficiaryName || currentDonationCampaign.creator || '-';
+    }
+    if (tpPayoutTerms && org.payoutTerms) {
+      tpPayoutTerms.textContent = org.payoutTerms;
     }
   };
 
@@ -527,18 +588,27 @@ document.addEventListener('DOMContentLoaded', () => {
     vizionpayCountdownTimer = setInterval(updateTimer, 1000);
   };
 
-  // Polling de Status do Pagamento
+  // Polling de Status do Pagamento (somente leitura; saldo só muda no servidor via webhook)
   const startStatusPolling = (txId) => {
     clearInterval(vizionpayPollTimer);
+    let handledSuccess = false;
     vizionpayPollTimer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/payment/status/${txId}`);
+        const res = await fetch(`/api/payment/status/${encodeURIComponent(txId)}`);
         if (!res.ok) return;
         const data = await res.json();
-        if (data.status === 'paid' || data.status === 'confirmed') {
+        if (data.status === 'paid' && !handledSuccess) {
+          handledSuccess = true;
           clearInterval(vizionpayPollTimer);
           clearInterval(vizionpayCountdownTimer);
           handleVizionpayPaymentSuccess(data);
+        } else if (data.status === 'canceled' || data.status === 'amount_mismatch') {
+          clearInterval(vizionpayPollTimer);
+          clearInterval(vizionpayCountdownTimer);
+          const statusText = document.getElementById('vizionpayStatusText');
+          if (statusText) {
+            statusText.textContent = 'Cobrança cancelada ou divergente. Gere um novo código Pix.';
+          }
         }
       } catch (err) {
         console.warn('Erro ao consultar status do pagamento:', err);
@@ -546,28 +616,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 2500);
   };
 
-  // Sucesso na Confirmação
-  const handleVizionpayPaymentSuccess = (txData) => {
-    const amount = txData.amount || selectedDonationAmount || 50;
+  // Sucesso na Confirmação (exibe exclusivamente dados confirmados pelo servidor)
+  const handleVizionpayPaymentSuccess = async (txData) => {
+    const grossVal = Number(txData.grossCents || 0) / 100;
+    const feeVal = Number(txData.feeCents || 0) / 100;
+    const netVal = Number(txData.netCents || 0) / 100;
 
-    // Atualiza estado da campanha localmente se não veio pelo server
-    if (currentDonationCampaign) {
-      currentDonationCampaign.collectedValue += amount;
-      currentDonationCampaign.donorsCount += 1;
-      currentDonationCampaign.collectedPercentValue = Math.min(
-        100,
-        (currentDonationCampaign.collectedValue / currentDonationCampaign.goal) * 100
-      );
+    const receiptAmountEl = document.getElementById('receiptAmount');
+    if (receiptAmountEl) receiptAmountEl.textContent = formatCurrency(grossVal);
+
+    const receiptSplitEl = document.getElementById('receiptSplitInfo');
+    if (receiptSplitEl) {
+      receiptSplitEl.textContent = `Taxa: ${formatCurrency(feeVal)} | Líquido campanha: ${formatCurrency(netVal)}`;
     }
 
-    // Atualiza recibo
-    const receiptAmountEl = document.getElementById('receiptAmount');
-    if (receiptAmountEl) receiptAmountEl.textContent = formatCurrency(amount);
+    const receiptPartiesEl = document.getElementById('receiptPartiesInfo');
+    if (receiptPartiesEl) {
+      const op = txData.operatorLegalName || txData.operatorTradeName || 'VK Solidária';
+      const ben = txData.beneficiaryName || currentDonationCampaign?.creator || '-';
+      receiptPartiesEl.textContent = `${ben} (Op.: ${op})`;
+    }
 
     const receiptTxEl = document.getElementById('receiptTxId');
     if (receiptTxEl) {
-      const rawId = txData.transactionId || activeVizionpayTxId || '000000';
-      receiptTxEl.textContent = `VK-${rawId.replace(/^VP-/, '')}`;
+      const code = txData.publicCode || txData.transactionId || activeVizionpayTxId || '000000';
+      receiptTxEl.textContent = txData.pixE2eId ? `${code} / E2E: ${txData.pixE2eId}` : code;
     }
 
     const upsellLink = document.getElementById('upsellOfferLink');
@@ -576,19 +649,19 @@ document.addEventListener('DOMContentLoaded', () => {
       upsellLink.href = `/upsell${campIdParam}`;
     }
 
-    // Transição de tela
     document.getElementById('vizionpayStep1').style.display = 'none';
     document.getElementById('vizionpayStepPix').style.display = 'none';
     document.getElementById('vizionpayStepSuccess').style.display = 'block';
 
-    showToast(`Doação de ${formatCurrency(amount)} confirmada com sucesso! 🎉`, 'success');
+    showToast(`Contribuição de ${formatCurrency(grossVal)} confirmada pelo gateway bancário!`, 'success');
     trackMetaEvent('Purchase', {
       content_ids: currentDonationCampaign ? [String(currentDonationCampaign.id)] : [],
-      content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Doacao Vakinha',
+      content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Contribuicao VK',
       currency: 'BRL',
-      value: Number(amount) || 0
+      value: grossVal,
+      eventID: txData.metaEventId || undefined
     });
-    renderGrid();
+    await refreshCampaignsFromServer();
   };
 
   // Botão: Continuar para Doação (Etapa 1 -> Etapa 2)
@@ -608,6 +681,15 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      const payerName = String(document.getElementById('payerNameInput')?.value || '').trim();
+      const payerEmail = String(document.getElementById('payerEmailInput')?.value || '').trim();
+      const payerCpf = String(document.getElementById('payerCpfInput')?.value || '').replace(/\D/g, '');
+
+      if (payerName.length < 2 || !payerEmail.includes('@') || !isValidCpfClient(payerCpf)) {
+        showToast('Informe nome completo, e-mail válido e CPF válido para gerar o Pix.', 'warning');
+        return;
+      }
+
       // Feedback de carregamento
       btnProceedVizionpay.disabled = true;
       btnProceedVizionpay.querySelector('.btn-text').textContent = 'Gerando código Pix...';
@@ -619,59 +701,55 @@ document.addEventListener('DOMContentLoaded', () => {
           body: JSON.stringify({
             campaignId: currentDonationCampaign ? currentDonationCampaign.id : null,
             amount: amount,
-            openValue: true,
+            openValue: false,
             payer: {
-              name: 'Apoiador Anônimo',
-              email: 'contato@vakbr.org',
-              cpf: '',
-              phone: ''
+              name: payerName,
+              email: payerEmail,
+              cpf: payerCpf
             },
             method: selectedMethod
           })
         });
 
+        const data = await response.json();
         if (!response.ok) {
-          throw new Error('Falha ao processar pagamento');
+          throw new Error(data.error || 'Falha ao processar pagamento');
         }
 
-        const data = await response.json();
         activeVizionpayTxId = data.transactionId;
 
         // Preenche dados da tela Pix
-        document.getElementById('vizionpayCheckoutAmount').textContent = formatCurrency(amount);
+        document.getElementById('vizionpayCheckoutAmount').textContent = formatCurrency(
+          (data.transparency?.grossCents || Math.round(amount * 100)) / 100
+        );
         document.getElementById('vizionpayQrCodeImg').src = data.qrCodeDataUrl;
         document.getElementById('pixKeyInput').value = data.pixCopiaECola;
 
-        const openValueHint = document.getElementById('pixOpenValueHint');
-        if (openValueHint) {
-          openValueHint.style.display = data.openValue ? 'block' : 'none';
-        }
-
         const statusText = document.getElementById('vizionpayStatusText');
-        if (statusText) statusText.textContent = 'Aguardando pagamento no app do seu banco...';
+        if (statusText) statusText.textContent = 'Aguardando liquidação via webhook do gateway...';
 
         // Alterna para tela de QR Code
         document.getElementById('vizionpayStep1').style.display = 'none';
         document.getElementById('vizionpayStepPix').style.display = 'block';
 
-        // Inicia cronômetro e polling
+        // Inicia cronômetro e polling somente leitura
         startVizionpayCountdown();
         startStatusPolling(data.transactionId);
 
         trackMetaEvent('AddPaymentInfo', {
           content_ids: currentDonationCampaign ? [String(currentDonationCampaign.id)] : [],
-          content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Doacao Vakinha',
+          content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Contribuicao VK',
           currency: 'BRL',
           value: Number(amount) || 0
         });
 
-        showToast('Doação pronta! Pague no Checkout Oficial ou escaneie o QR Code.', 'success');
+        showToast('Código Pix com valor exato gerado! Escaneie o QR Code ou copie o código.', 'success');
       } catch (err) {
         console.error('Erro no checkout:', err);
-        showToast('Erro ao gerar código Pix. Tente novamente.', 'error');
+        showToast(err.message || 'Erro ao gerar código Pix. Tente novamente.', 'error');
       } finally {
         btnProceedVizionpay.disabled = false;
-        btnProceedVizionpay.querySelector('.btn-text').textContent = 'Continuar para Doação';
+        btnProceedVizionpay.querySelector('.btn-text').textContent = 'Gerar Pix com Valor Exato';
       }
     });
   }
@@ -772,7 +850,7 @@ document.addEventListener('DOMContentLoaded', () => {
     createModal.classList.add('active');
   });
 
-  document.getElementById('createCampaignForm').addEventListener('submit', (e) => {
+  document.getElementById('createCampaignForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = document.getElementById('newTitle').value.trim();
     const goal = parseFloat(document.getElementById('newGoal').value) || 5000;
@@ -780,36 +858,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const city = document.getElementById('newCity').value.trim() || 'São Paulo';
     const state = document.getElementById('newState').value || 'SP';
     const description = document.getElementById('newDescription').value.trim();
-    const creator = document.getElementById('newCreator').value.trim() || 'Você';
+    const creator = document.getElementById('newCreator').value.trim() || 'Organizador';
 
-    const newId = Math.floor(5400000 + Math.random() * 99999);
-    const newCamp = {
-      id: newId,
-      title: title,
-      slug: `vaquinha-${newId}`,
-      category: 'custom',
-      categoryName: categoryName,
-      description: description,
-      fullDescription: `<p>${escapeHtml(description)}</p>`,
-      goal: goal,
-      collectedValue: 0,
-      collectedPercentValue: 0,
-      image: 'https://static.vakinha.com.br/static/v4/vaquinha_default.png?ims=700x410',
-      city: city,
-      state: state,
-      creator: creator,
-      creatorAvatar: `https://ui-avatars.com/api/?background=24ca68&color=fff&name=${encodeURIComponent(creator)}`,
-      donorsCount: 0,
-      stickersCount: 0,
-      donorAvatars: [],
-      verified: true,
-      isSpotlight: true
-    };
-
-    campaigns.unshift(newCamp);
-    closeAllModals();
-    showToast(`Sua vaquinha "${title}" foi criada e publicada com sucesso! 🚀`, 'success');
-    applyFilters();
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: creator,
+          email: 'contato@vakbr.org',
+          topic: 'Solicitação de nova campanha',
+          message: `Título: ${title} | Categoria: ${categoryName} | Meta: R$ ${goal} | Local: ${city}/${state} | Descrição: ${description}`
+        })
+      });
+      if (!res.ok) throw new Error('Falha ao registrar solicitação');
+      closeAllModals();
+      showToast('Solicitação registrada para análise cadastral antes da publicação!', 'success');
+    } catch {
+      showToast('Envie os documentos da campanha pelo formulário Fale Conosco (/contato.html).', 'warning');
+    }
   });
 
   // Filter Drawer / Dialog
@@ -854,8 +921,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Conteúdo institucional e legal (Modal #infoModal)
   const INFO_PAGES = {
     sobre: {
-      title: 'Sobre a Vakinha Global',
-      html: '<p>A <strong>Vakinha Global</strong> é uma plataforma online dedicada à divulgação de campanhas solidárias e projetos sociais, facilitando contribuições rápidas e diretas via Pix.</p><p>Nosso objetivo é aproximar pessoas que precisam de apoio de doadores em todo o Brasil com transparência nas metas, valores e instruções de pagamento.</p>'
+      title: 'Sobre a VK Solidária',
+      html: '<p>A <strong>VK Solidária</strong> (vakbr.org) é uma plataforma online independente dedicada à divulgação de campanhas solidárias e projetos sociais, facilitando contribuições rápidas e diretas via Pix com transparência de taxas e repasses.</p>'
     },
     'como-funciona': {
       title: 'Como funciona',
@@ -863,7 +930,7 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     transparencia: {
       title: 'Transparência nas campanhas',
-      html: '<p>Cada campanha exibe sua descrição completa, localização, criador responsável, meta financeira e progresso de arrecadação.</p><p>Em caso de dúvidas sobre qualquer vaquinha listada ou solicitação de revisão de conteúdo, entre em contato pelo e-mail <strong>contato@vakbr.org</strong>.</p>'
+      html: '<p>Cada campanha exibe sua descrição completa, localização, criador responsável, meta financeira e progresso de arrecadação.</p><p>Em caso de dúvidas sobre qualquer campanha listada ou solicitação de revisão de conteúdo, entre em contato pelo e-mail <strong>contato@vakbr.org</strong>.</p>'
     },
     contato: {
       title: 'Fale conosco',
@@ -879,11 +946,11 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     termos: {
       title: 'Termos de Uso',
-      html: '<p>Ao acessar e utilizar a <strong>Vakinha Global</strong> (vakbr.org), você concorda em utilizar a plataforma de forma lícita e transparente.</p><p>As campanhas publicadas devem conter informações verdadeiras sobre seus objetivos e beneficiários. Reservamo-nos o direito de remover ou suspender campanhas que violem a legislação vigente ou apresentem informações inconsistentes.</p><p>As contribuições realizadas via Pix são processadas por intermediadores de pagamento autorizados e confirmadas mediante compensação bancária.</p>'
+      html: '<p>Ao acessar e utilizar a <strong>VK Solidária</strong> (vakbr.org), você concorda em utilizar a plataforma de forma lícita e transparente.</p><p>As campanhas publicadas devem conter informações verdadeiras sobre seus objetivos e beneficiários. O checkout informa previamente o valor bruto, comissão da plataforma, valor líquido, operador e prazo de repasse.</p>'
     },
     privacidade: {
       title: 'Política de Privacidade',
-      html: '<p>A <strong>Vakinha Global</strong> respeita sua privacidade em conformidade com a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).</p><p><strong>Dados coletados:</strong> apenas informações estritamente necessárias para gerar e confirmar cobranças Pix e métricas agregadas de acesso e conversão (incluindo Meta Pixel para medição de campanhas).</p><p><strong>Compartilhamento:</strong> não vendemos nem comercializamos dados pessoais. Você pode solicitar esclarecimentos ou remoção de dados a qualquer momento pelo e-mail <strong>contato@vakbr.org</strong>.</p>'
+      html: '<p>A <strong>VK Solidária</strong> respeita sua privacidade em conformidade com a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).</p><p><strong>Dados coletados:</strong> apenas informações estritamente necessárias para gerar e confirmar cobranças Pix e métricas agregadas de acesso e conversão.</p><p><strong>Compartilhamento:</strong> não vendemos nem comercializamos dados pessoais. Dúvidas ou remoção de dados: <strong>contato@vakbr.org</strong>.</p>'
     },
     seguranca: {
       title: 'Segurança nas doações',
@@ -948,10 +1015,6 @@ document.addEventListener('DOMContentLoaded', () => {
     openInfoModal(initialHash);
   }
 
-  // Tela de Abertura / Boas-vindas (navega para /HOME ao acessar)
-  const welcomeSplash = document.getElementById('welcomeSplash');
-  const enterSiteBtn = document.getElementById('enterSiteBtn');
-
   const toSlug = (str) => String(str || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -962,7 +1025,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const findCampaignByPath = () => {
     try {
       const rawSeg = decodeURIComponent(window.location.pathname).replace(/^\/+|\/+$/g, '');
-      if (!rawSeg || /^(home|index\.html|upsell|upsell\.html)$/i.test(rawSeg)) return null;
+      if (!rawSeg || /^(home|index\.html|upsell|upsell\.html|privacidade|privacidade\.html|termos|termos\.html|contato|contato\.html)$/i.test(rawSeg)) return null;
       const segSlug = toSlug(rawSeg);
       return campaigns.find(
         (c) => toSlug(c.slug) === segSlug || toSlug(c.title) === segSlug || String(c.id) === rawSeg
@@ -973,49 +1036,17 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const matchedPathCampaign = findCampaignByPath();
-  const isHomeRoute = /^\/home\/?$/i.test(window.location.pathname);
   const urlParamsInit = new URLSearchParams(window.location.search);
-  const hasSharedParam = Boolean(urlParamsInit.get('v') || urlParamsInit.get('campanha'));
 
-  if ((isHomeRoute || matchedPathCampaign || hasSharedParam) && welcomeSplash) {
-    welcomeSplash.style.display = 'none';
-    document.body.classList.remove('welcome-lock');
-  }
-
-  const dismissWelcome = () => {
-    if (!welcomeSplash || welcomeSplash.classList.contains('closing')) return;
-    welcomeSplash.classList.add('closing');
-    document.body.classList.remove('welcome-lock');
-    try {
-      if (!/^\/home\/?$/i.test(window.location.pathname)) {
-        const nextUrl = `/HOME${window.location.search || ''}${window.location.hash || ''}`;
-        history.pushState({ home: true }, '', nextUrl);
-      }
-    } catch (e) {}
-    setTimeout(() => {
-      welcomeSplash.style.display = 'none';
-    }, 430);
-  };
-
-  if (enterSiteBtn) {
-    enterSiteBtn.addEventListener('click', dismissWelcome);
-  }
-  document.addEventListener('keydown', (e) => {
-    if (welcomeSplash && welcomeSplash.style.display !== 'none' && !welcomeSplash.classList.contains('closing')) {
-      if (e.key === 'Escape' || e.key === 'Enter') {
-        dismissWelcome();
-      }
-    }
-  });
-
-  // Initial Render
+  // Initial Render & sync com dados oficiais do servidor
   applyFilters();
+  refreshCampaignsFromServer();
 
-  // Abrir vaquinha automaticamente por caminho (/Salve os Irmãos Mielke ou /salve-os-irmaos-mielke) ou ?v=ID
+  // Abrir campanha automaticamente por caminho (slug) ou ?v=ID
   try {
     const sharedId = urlParamsInit.get('v') || urlParamsInit.get('campanha');
     if (matchedPathCampaign) {
-      document.title = `${matchedPathCampaign.title} | Vakinha Global`;
+      document.title = `${matchedPathCampaign.title} | VK Solidária`;
       setTimeout(() => {
         window.openDetailModal(matchedPathCampaign.id);
       }, 150);

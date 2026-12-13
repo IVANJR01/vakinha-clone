@@ -14,6 +14,18 @@
       "use": "@vercel/static"
     },
     {
+      "src": "privacidade.html",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "termos.html",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "contato.html",
+      "use": "@vercel/static"
+    },
+    {
       "src": "data_campaigns.json",
       "use": "@vercel/static"
     },
@@ -44,7 +56,7 @@
       "continue": true
     },
     {
-      "src": "/(\\.env|\\.git.*|server\\.js|package\\.json|package-lock\\.json|vercel\\.json|README\\.md|api/index\\.js)",
+      "src": "/(\\.env|\\.git.*|server\\.js|package\\.json|package-lock\\.json|vercel\\.json|README\\.md|api/index\\.js|lib/.*|supabase/.*|tests/.*)",
       "dest": "/api/index.js"
     },
     {
@@ -76,6 +88,18 @@
     {
       "src": "/(?:upsell|UPSELL|Upsell)",
       "dest": "/upsell.html"
+    },
+    {
+      "src": "/(?:privacidade|PRIVACIDADE|Privacidade)/?",
+      "dest": "/privacidade.html"
+    },
+    {
+      "src": "/(?:termos|TERMOS|Termos)/?",
+      "dest": "/termos.html"
+    },
+    {
+      "src": "/(?:contato|CONTATO|Contato)/?",
+      "dest": "/contato.html"
     },
     {
       "handle": "filesystem"

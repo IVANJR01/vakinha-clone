@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="410" viewBox="0 0 700 410" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="700" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E11D48"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <rect width="700" height="410" fill="url(#bg)"/>
+  <circle cx="580" cy="90" r="130" fill="#FFFFFF" fill-opacity="0.08"/>
+  <circle cx="110" cy="340" r="160" fill="#FFFFFF" fill-opacity="0.06"/>
+  <rect x="260" y="95" width="180" height="180" rx="44" fill="#FFFFFF" fill-opacity="0.16"/>
+  <path d="M350 132l52 22v42c0 34-22.5 58-52 68-29.5-10-52-34-52-68v-42l52-22z" fill="#FFFFFF"/>
+  <path d="M350 166v38M331 185h38" stroke="#E11D48" stroke-width="10" stroke-linecap="round"/>
+  <text x="350" y="330" text-anchor="middle" font-family="Montserrat, Arial, sans-serif" font-size="24" font-weight="800" fill="#FFFFFF">Emergências &amp; Apoio</text>
+  <text x="350" y="360" text-anchor="middle" font-family="Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#FFE4E6">Resposta rápida para famílias em situação de urgência</text>
+</svg>

@@ -1,18 +1,19 @@
 {
-  "name": "vakinha-destaque-clone",
-  "version": "1.0.0",
-  "description": "Clone completo de alta fidelidade da página de Vaquinhas em Destaque do Vakinha.com.br",
+  "name": "vk-plataforma-solidaria",
+  "version": "2.0.0",
+  "description": "Plataforma independente de arrecadação solidária com pagamentos Pix e ledger auditável",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "test": "node --test tests/*.test.js"
   },
   "keywords": [
-    "vakinha",
+    "vk",
     "crowdfunding",
-    "clone",
-    "frontend",
-    "javascript"
+    "pix",
+    "supabase",
+    "solidariedade"
   ],
   "author": "Antigravity AI",
   "license": "MIT",

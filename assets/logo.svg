@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 48" width="210" height="48" role="img" aria-label="VK Solidária">
+  <defs>
+    <linearGradient id="vkBadgeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="4" width="40" height="40" rx="12" fill="url(#vkBadgeGrad)"/>
+  <path d="M10.5 15L16.8 31L23 15H19.4L16.8 22.8L14.1 15H10.5Z" fill="#ffffff"/>
+  <path d="M24.2 15V31H27.8V24.6L32.8 31H36.8L30.8 22.8L36.2 15H32.2L27.8 21.8V15H24.2Z" fill="#38bdf8"/>
+  <text x="52" y="27" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900" letter-spacing="-0.6" fill="#0f172a">VK</text>
+  <text x="88" y="27" font-family="Montserrat, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="-0.3" fill="#0284c7">Solidária</text>
+  <text x="52" y="40" font-family="Lato, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.4" fill="#64748b">VAKBR.ORG • PIX TRANSPARENTE</text>
+</svg>
