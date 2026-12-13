@@ -10,6 +10,18 @@
       "use": "@vercel/static"
     },
     {
+      "src": "privacidade.html",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "termos.html",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "contato.html",
+      "use": "@vercel/static"
+    },
+    {
       "src": "data_campaigns.json",
       "use": "@vercel/static"
     },
@@ -46,6 +58,18 @@
     {
       "src": "/api/(.*)",
       "dest": "/api/index.js"
+    },
+    {
+      "src": "/privacidade",
+      "dest": "/privacidade.html"
+    },
+    {
+      "src": "/termos",
+      "dest": "/termos.html"
+    },
+    {
+      "src": "/contato",
+      "dest": "/contato.html"
     },
     {
       "src": "/favicon.ico",

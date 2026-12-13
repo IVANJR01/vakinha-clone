@@ -1,7 +1,7 @@
-// Vakinha Clone Application Logic
+// ApoioJunto Application Logic
 document.addEventListener('DOMContentLoaded', () => {
   // App State
-  let campaigns = [...VAKINHA_CAMPAIGNS];
+  let campaigns = [...PLATFORM_CAMPAIGNS];
   let filteredCampaigns = [...campaigns];
   let currentPage = 1;
   const itemsPerPage = 9;
@@ -167,13 +167,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const visibleCount = currentPage * itemsPerPage;
     const itemsToDisplay = filteredCampaigns.slice(0, visibleCount);
 
-    countBadge.textContent = `${filteredCampaigns.length} vaquinhas encontradas`;
+    countBadge.textContent = `${filteredCampaigns.length} campanhas encontradas`;
 
     if (itemsToDisplay.length === 0) {
       grid.innerHTML = `
         <div class="empty-state">
           <div class="empty-state-icon">🔍</div>
-          <h3>Nenhuma vaquinha encontrada</h3>
+          <h3>Nenhuma campanha encontrada</h3>
           <p>Tente ajustar a sua busca ou remover alguns filtros para encontrar mais causas.</p>
           <button class="btn-create-campaign" onclick="resetFilters()">Limpar filtros</button>
         </div>
@@ -193,8 +193,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const safeCreator = escapeHtml(c.creator);
       const safeCity = escapeHtml(c.city);
       const safeState = escapeHtml(c.state);
-      const safeImage = sanitizeUrl(c.image, 'https://static.vakinha.com.br/static/v4/vaquinha_default.png?ims=700x410');
-      const safeCreatorAvatar = sanitizeUrl(c.creatorAvatar, 'https://ui-avatars.com/api/?background=009D4E&color=fff&name=V');
+      const safeImage = sanitizeUrl(c.image, 'assets/cover-padrao.svg');
+      const safeCreatorAvatar = sanitizeUrl(c.creatorAvatar, 'assets/avatar-1.svg');
 
       return `
         <article class="campaign-card" data-id="${safeId}">
@@ -204,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
               src="${safeImage}" 
               alt="${safeTitle}" 
               loading="lazy" 
-              onerror="this.onerror=null; this.src='https://static.vakinha.com.br/static/v4/vaquinha_default.png?ims=700x410';"
+              onerror="this.onerror=null; this.src='assets/cover-padrao.svg';"
             />
             <button 
               type="button" 
@@ -229,7 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </h2>
 
             <div class="card-creator-row">
-              <img class="card-creator-avatar" src="${safeCreatorAvatar}" alt="${safeCreator}" onerror="this.src='https://ui-avatars.com/api/?background=009D4E&color=fff&name=V';" />
+              <img class="card-creator-avatar" src="${safeCreatorAvatar}" alt="${safeCreator}" onerror="this.src='assets/avatar-1.svg';" />
               <span class="card-creator-info">Por <strong>${safeCreator}</strong></span>
             </div>
 
@@ -246,7 +246,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="card-stats-footer">
               <div class="donor-avatars-group" title="${Number(c.donorsCount) || 0} pessoas já ajudaram">
                 ${(c.donorAvatars || []).slice(0, 3).map(avatar => `
-                  <img src="${sanitizeUrl(avatar, 'https://ui-avatars.com/api/?background=009D4E&color=fff&name=D')}" alt="Doador" onerror="this.src='https://ui-avatars.com/api/?background=009D4E&color=fff&name=D';" />
+                  <img src="${sanitizeUrl(avatar, 'assets/avatar-2.svg')}" alt="Doador" onerror="this.src='assets/avatar-2.svg';" />
                 `).join('')}
                 <span class="donors-count-text">${(Number(c.donorsCount) || 0).toLocaleString('pt-BR')} doações</span>
               </div>
@@ -264,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
       loadMoreBtn.style.display = 'none';
     } else {
       loadMoreBtn.style.display = 'inline-flex';
-      loadMoreBtn.textContent = `Carregar mais vaquinhas (${filteredCampaigns.length - visibleCount} restantes)`;
+      loadMoreBtn.textContent = `Carregar mais campanhas (${filteredCampaigns.length - visibleCount} restantes)`;
     }
   };
 
@@ -277,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (likedCampaigns.has(id)) {
       likedCampaigns.delete(id);
       c.stickersCount = Math.max(0, (c.stickersCount || 1) - 1);
-      showToast('Coração removido da vaquinha.');
+      showToast('Coração removido da campanha.');
     } else {
       likedCampaigns.add(id);
       c.stickersCount = (c.stickersCount || 0) + 1;
@@ -337,7 +337,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Load More Button
   loadMoreBtn.addEventListener('click', () => {
     loadMoreBtn.classList.add('loading');
-    loadMoreBtn.textContent = 'Carregando vaquinhas...';
+    loadMoreBtn.textContent = 'Carregando campanhas...';
     setTimeout(() => {
       currentPage++;
       renderGrid();
@@ -567,7 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const receiptTxEl = document.getElementById('receiptTxId');
     if (receiptTxEl) {
       const rawId = txData.transactionId || activeVizionpayTxId || '000000';
-      receiptTxEl.textContent = `VK-${rawId.replace(/^VP-/, '')}`;
+      receiptTxEl.textContent = `AJ-${rawId.replace(/^VP-/, '')}`;
     }
 
     // Transição de tela
@@ -578,7 +578,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast(`Doação de ${formatCurrency(amount)} confirmada com sucesso! 🎉`, 'success');
     trackMetaEvent('Purchase', {
       content_ids: currentDonationCampaign ? [String(currentDonationCampaign.id)] : [],
-      content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Doacao Vakinha',
+      content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Doacao ApoioJunto',
       currency: 'BRL',
       value: Number(amount) || 0
     });
@@ -616,7 +616,7 @@ document.addEventListener('DOMContentLoaded', () => {
             openValue: true,
             payer: {
               name: 'Apoiador Anônimo',
-              email: 'contato@vkinhaglobal.online',
+              email: 'contato@apoiojunto.org',
               cpf: '',
               phone: ''
             },
@@ -654,7 +654,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         trackMetaEvent('AddPaymentInfo', {
           content_ids: currentDonationCampaign ? [String(currentDonationCampaign.id)] : [],
-          content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Doacao Vakinha',
+          content_name: currentDonationCampaign ? currentDonationCampaign.title : 'Doacao ApoioJunto',
           currency: 'BRL',
           value: Number(amount) || 0
         });
@@ -776,11 +776,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const description = document.getElementById('newDescription').value.trim();
     const creator = document.getElementById('newCreator').value.trim() || 'Você';
 
-    const newId = Math.floor(5400000 + Math.random() * 99999);
+    const categoryCoverMap = {
+      'Saúde / Tratamentos': 'assets/cover-saude.svg',
+      'Casa / Moradia': 'assets/cover-moradia.svg',
+      'Sonhos / Outros': 'assets/cover-sonhos.svg',
+      'Projetos Sociais / Voluntariado': 'assets/cover-social.svg',
+      'Tragédias / Desastres / Acidentes': 'assets/cover-emergencia.svg'
+    };
+
+    const newId = Math.floor(100200 + Math.random() * 89999);
     const newCamp = {
       id: newId,
       title: title,
-      slug: `vaquinha-${newId}`,
+      slug: `campanha-${newId}`,
       category: 'custom',
       categoryName: categoryName,
       description: description,
@@ -788,11 +796,11 @@ document.addEventListener('DOMContentLoaded', () => {
       goal: goal,
       collectedValue: 0,
       collectedPercentValue: 0,
-      image: 'https://static.vakinha.com.br/static/v4/vaquinha_default.png?ims=700x410',
+      image: categoryCoverMap[categoryName] || 'assets/cover-padrao.svg',
       city: city,
       state: state,
       creator: creator,
-      creatorAvatar: `https://ui-avatars.com/api/?background=24ca68&color=fff&name=${encodeURIComponent(creator)}`,
+      creatorAvatar: 'assets/avatar-1.svg',
       donorsCount: 0,
       stickersCount: 0,
       donorAvatars: [],
@@ -802,7 +810,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     campaigns.unshift(newCamp);
     closeAllModals();
-    showToast(`Sua vaquinha "${title}" foi criada e publicada com sucesso! 🚀`, 'success');
+    showToast(`Sua campanha "${title}" foi publicada com sucesso! 🚀`, 'success');
     applyFilters();
   });
 
@@ -848,8 +856,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Conteúdo institucional e legal (Modal #infoModal)
   const INFO_PAGES = {
     sobre: {
-      title: 'Sobre a Vakinha Global',
-      html: '<p>A <strong>Vakinha Global</strong> é uma plataforma online dedicada à divulgação de campanhas solidárias e projetos sociais, facilitando contribuições rápidas e diretas via Pix.</p><p>Nosso objetivo é aproximar pessoas que precisam de apoio de doadores em todo o Brasil com transparência nas metas, valores e instruções de pagamento.</p>'
+      title: 'Sobre a ApoioJunto',
+      html: '<p>A <strong>ApoioJunto</strong> é uma plataforma independente dedicada à divulgação de campanhas solidárias e projetos sociais, facilitando contribuições rápidas e diretas via Pix.</p><p>Nosso objetivo é aproximar pessoas e projetos comunitários de doadores em todo o Brasil com transparência nas metas, valores e instruções de pagamento.</p>'
     },
     'como-funciona': {
       title: 'Como funciona',
@@ -857,31 +865,19 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     transparencia: {
       title: 'Transparência nas campanhas',
-      html: '<p>Cada campanha exibe sua descrição completa, localização, criador responsável, meta financeira e progresso de arrecadação.</p><p>Em caso de dúvidas sobre qualquer vaquinha listada ou solicitação de revisão de conteúdo, entre em contato pelo e-mail <strong>contato@vkinhaglobal.online</strong>.</p>'
-    },
-    contato: {
-      title: 'Fale conosco',
-      html: '<p>Precisa de atendimento, suporte sobre alguma doação ou envio de documentação?</p><p><strong>E-mail oficial:</strong> contato@vkinhaglobal.online</p><p><strong>Horário de atendimento:</strong> segunda a sexta-feira, das 9h às 18h (horário de Brasília).</p>'
+      html: '<p>Cada campanha exibe sua descrição completa, localização, organizador responsável, meta financeira e progresso de arrecadação.</p><p>Para dúvidas ou revisão de conteúdo, acesse <a href="/contato.html" style="color:#059669; font-weight:700;">Fale Conosco</a> ou escreva para <strong>contato@apoiojunto.org</strong>.</p>'
     },
     ajuda: {
       title: 'Central de Ajuda',
-      html: '<p>Se você teve dificuldade para copiar o código Pix ou concluir uma doação no aplicativo do seu banco, confira os passos abaixo:</p><p>• Verifique se o aplicativo bancário está atualizado.<br>• Utilize o botão verde <strong>Copiar Código Pix</strong> e cole na área <em>Pix Copia e Cola</em> do seu banco.<br>• Caso precise de auxílio adicional, escreva para <strong>contato@vkinhaglobal.online</strong>.</p>'
+      html: '<p>Se você teve dificuldade para copiar o código Pix ou concluir uma doação no aplicativo do seu banco, confira os passos abaixo:</p><p>• Verifique se o aplicativo bancário está atualizado.<br>• Utilize o botão verde <strong>Copiar Código Pix</strong> e cole na área <em>Pix Copia e Cola</em> do seu banco.<br>• Caso precise de auxílio adicional, acesse <a href="/contato.html" style="color:#059669; font-weight:700;">Fale Conosco</a>.</p>'
     },
     faq: {
       title: 'Dúvidas frequentes',
       html: '<p><strong>Qual é o valor mínimo para doar?</strong><br>A partir de R$ 1,00 via Pix.</p><p><strong>Preciso criar conta para apoiar?</strong><br>Não. Você pode selecionar a campanha, gerar o QR Code Pix e pagar direto no app do seu banco.</p><p><strong>Como acompanhar a confirmação?</strong><br>Após o pagamento no banco, a tela do checkout atualiza automaticamente com o comprovante da doação.</p>'
     },
-    termos: {
-      title: 'Termos de Uso',
-      html: '<p>Ao acessar e utilizar a <strong>Vakinha Global</strong> (vkinhaglobal.online), você concorda em utilizar a plataforma de forma lícita e transparente.</p><p>As campanhas publicadas devem conter informações verdadeiras sobre seus objetivos e beneficiários. Reservamo-nos o direito de remover ou suspender campanhas que violem a legislação vigente ou apresentem informações inconsistentes.</p><p>As contribuições realizadas via Pix são processadas por intermediadores de pagamento autorizados e confirmadas mediante compensação bancária.</p>'
-    },
-    privacidade: {
-      title: 'Política de Privacidade',
-      html: '<p>A <strong>Vakinha Global</strong> respeita sua privacidade em conformidade com a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).</p><p><strong>Dados coletados:</strong> apenas informações estritamente necessárias para gerar e confirmar cobranças Pix e métricas agregadas de acesso e conversão (incluindo Meta Pixel para medição de campanhas).</p><p><strong>Compartilhamento:</strong> não vendemos nem comercializamos dados pessoais. Você pode solicitar esclarecimentos ou remoção de dados a qualquer momento pelo e-mail <strong>contato@vkinhaglobal.online</strong>.</p>'
-    },
     seguranca: {
       title: 'Segurança nas doações',
-      html: '<p>Todas as comunicações do site utilizam criptografia HTTPS/TLS e cabeçalhos de proteção contra adulteração de conteúdo.</p><p>Antes de confirmar o Pix no seu banco, sempre confira os dados exibidos na tela de confirmação do seu aplicativo financeiro.</p>'
+      html: '<p>Todas as comunicações do site utilizam criptografia HTTPS/TLS e cabeçalhos de proteção contra adulteração de conteúdo.</p><p>Antes de confirmar o Pix no seu banco, sempre confira os dados exibidos na tela de confirmação do seu aplicativo financeiro. Consulte também nossa <a href="/privacidade.html" style="color:#059669; font-weight:700;">Política de Privacidade</a> e <a href="/termos.html" style="color:#059669; font-weight:700;">Termos de Uso</a>.</p>'
     }
   };
 

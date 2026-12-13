@@ -62,9 +62,9 @@ function getVizzionpayCheckoutUrl(amount) {
   };
 }
 
-const PIX_KEY = process.env.PIX_KEY || 'doacao@vakinha.com.br';
-const PIX_RECEIVER_NAME = process.env.PIX_RECEIVER_NAME || 'VAKINHA PLATAFORMA';
-const PIX_CITY = process.env.PIX_CITY || 'PORTO ALEGRE';
+const PIX_KEY = process.env.PIX_KEY || 'contato@apoiojunto.org';
+const PIX_RECEIVER_NAME = process.env.PIX_RECEIVER_NAME || 'APOIOJUNTO PLATAFORMA';
+const PIX_CITY = process.env.PIX_CITY || 'SAO PAULO';
 const PIX_OPEN_VALUE = (process.env.PIX_OPEN_VALUE || 'true').toLowerCase() === 'true';
 
 // Memória de transações para o checkout
@@ -1583,6 +1583,12 @@ async function requestHandler(req, res) {
 
   if (pathname === '/') {
     pathname = '/index.html';
+  } else if (pathname === '/privacidade') {
+    pathname = '/privacidade.html';
+  } else if (pathname === '/termos') {
+    pathname = '/termos.html';
+  } else if (pathname === '/contato') {
+    pathname = '/contato.html';
   } else if (pathname === '/favicon.ico') {
     pathname = '/assets/favicon.svg';
   }
@@ -1619,6 +1625,9 @@ async function requestHandler(req, res) {
 
   const isAllowedStatic =
     normalizedPath === '/index.html' ||
+    normalizedPath === '/privacidade.html' ||
+    normalizedPath === '/termos.html' ||
+    normalizedPath === '/contato.html' ||
     normalizedPath === '/data_campaigns.json' ||
     /^\/css\/[a-zA-Z0-9._-]+\.css$/.test(normalizedPath) ||
     /^\/js\/[a-zA-Z0-9._-]+\.js$/.test(normalizedPath) ||

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fale Conosco | ApoioJunto</title>
+  <meta name="description" content="Canais de atendimento, suporte e transparência da plataforma ApoioJunto." />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/custom.css" />
+  <style>
+    body { margin: 0; font-family: 'Lato', sans-serif; background: #f8fafc; color: #1e293b; }
+    .legal-header { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 14px 20px; }
+    .legal-header-inner { max-width: 960px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .legal-back { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 9999px; background: #059669; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; }
+    .legal-container { max-width: 720px; margin: 36px auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 36px 28px; box-shadow: 0 4px 20px rgba(15,23,42,0.04); }
+    .legal-container h1 { font-family: 'Montserrat', sans-serif; font-size: 28px; font-weight: 800; color: #0f172a; margin: 0 0 8px; }
+    .contact-info-box { background: #f1f5f9; border-radius: 12px; padding: 16px 18px; margin: 20px 0 24px; font-size: 14px; line-height: 1.7; color: #334155; }
+    .contact-form { display: flex; flex-direction: column; gap: 14px; }
+    .contact-form label { display: block; font-size: 13px; font-weight: 700; color: #0f172a; margin-bottom: 5px; }
+    .contact-form input, .contact-form textarea, .contact-form select { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 14px; box-sizing: border-box; }
+    .contact-submit { background: #059669; color: #ffffff; border: none; border-radius: 10px; padding: 13px 20px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .contact-feedback { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #dcfce7; color: #166534; font-weight: 700; font-size: 14px; }
+    .legal-footer { background: #0f172a; color: #cbd5e1; padding: 28px 20px; margin-top: 48px; text-align: center; font-size: 13px; }
+    .legal-footer a { color: #34d399; text-decoration: none; margin: 0 10px; }
+  </style>
+</head>
+<body>
+  <header class="legal-header">
+    <div class="legal-header-inner">
+      <a href="/" title="ApoioJunto - Início">
+        <img src="assets/logo.svg" alt="ApoioJunto" style="height:34px; display:block;" />
+      </a>
+      <a href="/" class="legal-back">← Voltar às campanhas</a>
+    </div>
+  </header>
+
+  <main class="legal-container">
+    <h1>Fale Conosco</h1>
+    <p style="font-size:15px; color:#475569; line-height:1.6;">Atendimento para apoiadores, organizadores de campanhas e solicitações de transparência ou privacidade.</p>
+
+    <div class="contact-info-box">
+      <div><strong>Canal de e-mail:</strong> contato@apoiojunto.org</div>
+      <div><strong>Horário de atendimento:</strong> segunda a sexta-feira, das 9h às 18h (horário de Brasília)</div>
+    </div>
+
+    <form class="contact-form" id="contactForm">
+      <div>
+        <label for="contactName">Nome completo *</label>
+        <input id="contactName" type="text" required placeholder="Seu nome" />
+      </div>
+      <div>
+        <label for="contactEmail">E-mail *</label>
+        <input id="contactEmail" type="email" required placeholder="voce@exemplo.com" />
+      </div>
+      <div>
+        <label for="contactTopic">Assunto</label>
+        <select id="contactTopic">
+          <option value="Dúvida sobre doação">Dúvida sobre doação</option>
+          <option value="Suporte ao organizador">Suporte ao organizador</option>
+          <option value="Privacidade / LGPD">Privacidade / LGPD</option>
+          <option value="Denúncia ou revisão de campanha">Denúncia ou revisão de campanha</option>
+        </select>
+      </div>
+      <div>
+        <label for="contactMessage">Mensagem *</label>
+        <textarea id="contactMessage" rows="4" required placeholder="Descreva sua solicitação..."></textarea>
+      </div>
+      <button type="submit" class="contact-submit">Enviar mensagem</button>
+    </form>
+    <div class="contact-feedback" id="contactFeedback">
+      Solicitação registrada! Para atendimento imediato, envie também para contato@apoiojunto.org.
+    </div>
+  </main>
+
+  <footer class="legal-footer">
+    <div style="margin-bottom:10px;">
+      <a href="/">Início</a> •
+      <a href="/termos.html">Termos de Uso</a> •
+      <a href="/privacidade.html">Política de Privacidade</a> •
+      <a href="/contato.html">Fale Conosco</a>
+    </div>
+    <div>© 2026 ApoioJunto. Plataforma independente de arrecadação solidária.</div>
+  </footer>
+
+  <script>
+    document.getElementById('contactForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      document.getElementById('contactFeedback').style.display = 'block';
+      this.reset();
+    });
+  </script>
+</body>
+</html>
