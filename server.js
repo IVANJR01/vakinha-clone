@@ -709,7 +709,7 @@ function createApp(options = {}) {
       normalizedPath === '/data_campaigns.json' ||
       /^\/css\/[a-zA-Z0-9._-]+\.css$/.test(normalizedPath) ||
       /^\/js\/[a-zA-Z0-9._-]+\.js$/.test(normalizedPath) ||
-      /^\/assets\/[a-zA-Z0-9._-]+\.(svg|png|jpg|jpeg|gif|ico|webp)$/i.test(normalizedPath);
+      /^\/assets\/(?:campaigns\/)?[a-zA-Z0-9._-]+\.(svg|png|jpg|jpeg|gif|ico|webp)$/i.test(normalizedPath);
 
     let filePath;
     if (isAllowedStatic) {
