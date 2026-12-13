@@ -942,13 +942,26 @@ document.addEventListener('DOMContentLoaded', () => {
     openInfoModal(initialHash);
   }
 
-  // Tela de Abertura / Boas-vindas
+  // Tela de Abertura / Boas-vindas (navega para /HOME ao acessar)
   const welcomeSplash = document.getElementById('welcomeSplash');
   const enterSiteBtn = document.getElementById('enterSiteBtn');
+  const isHomeRoute = /^\/home\/?$/i.test(window.location.pathname);
+
+  if (isHomeRoute && welcomeSplash) {
+    welcomeSplash.style.display = 'none';
+    document.body.classList.remove('welcome-lock');
+  }
+
   const dismissWelcome = () => {
     if (!welcomeSplash || welcomeSplash.classList.contains('closing')) return;
     welcomeSplash.classList.add('closing');
     document.body.classList.remove('welcome-lock');
+    try {
+      if (!/^\/home\/?$/i.test(window.location.pathname)) {
+        const nextUrl = `/HOME${window.location.search || ''}${window.location.hash || ''}`;
+        history.pushState({ home: true }, '', nextUrl);
+      }
+    } catch (e) {}
     setTimeout(() => {
       welcomeSplash.style.display = 'none';
     }, 430);

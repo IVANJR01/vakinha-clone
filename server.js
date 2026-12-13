@@ -1581,7 +1581,7 @@ async function requestHandler(req, res) {
     return;
   }
 
-  if (pathname === '/') {
+  if (pathname === '/' || /^\/home\/?$/i.test(pathname)) {
     pathname = '/index.html';
   } else if (pathname === '/favicon.ico') {
     pathname = '/assets/favicon.svg';

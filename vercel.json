@@ -52,6 +52,17 @@
       "dest": "/assets/favicon.svg"
     },
     {
+      "src": "/(?:HOME|home|Home)/",
+      "status": 308,
+      "headers": {
+        "Location": "/HOME"
+      }
+    },
+    {
+      "src": "/(?:HOME|home|Home)",
+      "dest": "/index.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/$1"
     }
