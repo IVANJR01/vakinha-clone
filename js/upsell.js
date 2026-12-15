@@ -173,6 +173,9 @@ document.addEventListener('DOMContentLoaded', () => {
             value: (Number(data.grossCents || 0) / 100) || Number(amount) || 0,
             eventID: data.metaEventId || undefined
           });
+        } else if (data.status === 'processing') {
+          const st = document.getElementById('upsellStatusText');
+          if (st) st.textContent = 'Pagamento identificado! Finalizando confirmação...';
         } else if ((data.status === 'canceled' || data.status === 'amount_mismatch') && !terminal) {
           terminal = true;
           if (typeof stopPollingFn === 'function') stopPollingFn();
@@ -246,7 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
           value: amount
         });
       } catch (err) {
-        alert('Não foi possível gerar o código Pix agora. Tente novamente.');
+        alert(err?.message || 'Não foi possível gerar o código Pix agora. Tente novamente.');
       } finally {
         generateBtn.disabled = false;
         syncAmountUI(amount);

@@ -608,6 +608,14 @@ document.addEventListener('DOMContentLoaded', () => {
     let inFlight = false;
     const tokenQuery = statusToken ? `?token=${encodeURIComponent(statusToken)}` : '';
 
+    const PENDING_PIX_KEY = 'vk_pending_pix_tx';
+    const savePendingPixSession = (payload) => {
+      try { sessionStorage.setItem(PENDING_PIX_KEY, JSON.stringify(payload)); } catch (e) {}
+    };
+    const clearPendingPixSession = () => {
+      try { sessionStorage.removeItem(PENDING_PIX_KEY); } catch (e) {}
+    };
+
     const pollNow = async () => {
       if (handledTerminal || inFlight) return;
       inFlight = true;
@@ -617,11 +625,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = await res.json();
         if (data.status === 'paid' && !handledTerminal) {
           handledTerminal = true;
+          clearPendingPixSession();
           if (typeof stopStatusPolling === 'function') stopStatusPolling();
           clearInterval(vizionpayCountdownTimer);
           handleVizionpayPaymentSuccess(data);
+        } else if (data.status === 'processing') {
+          const statusText = document.getElementById('vizionpayStatusText');
+          if (statusText) {
+            statusText.textContent = 'Pagamento identificado! Finalizando confirmação...';
+          }
         } else if ((data.status === 'canceled' || data.status === 'amount_mismatch') && !handledTerminal) {
           handledTerminal = true;
+          clearPendingPixSession();
           if (typeof stopStatusPolling === 'function') stopStatusPolling();
           clearInterval(vizionpayCountdownTimer);
           const statusText = document.getElementById('vizionpayStatusText');
@@ -756,6 +771,16 @@ document.addEventListener('DOMContentLoaded', () => {
         // Alterna para tela de QR Code
         document.getElementById('vizionpayStep1').style.display = 'none';
         document.getElementById('vizionpayStepPix').style.display = 'block';
+
+        // Salva referência em sessionStorage para retomada após recarregar se pago no app bancário
+        try {
+          sessionStorage.setItem('vk_pending_pix_tx', JSON.stringify({
+            txId: data.transactionId,
+            statusToken: data.statusToken || '',
+            campaignId: currentDonationCampaign ? currentDonationCampaign.id : null,
+            expiresAt: data.expiresAt || null
+          }));
+        } catch (e) {}
 
         // Inicia cronômetro e polling
         startVizionpayCountdown(data.expiresAt || null);
@@ -1066,6 +1091,37 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initial Render & sync com dados oficiais do servidor
   applyFilters();
   refreshCampaignsFromServer();
+
+  // Retomar confirmação caso o usuário tenha recarregado a página logo após pagar no app bancário
+  try {
+    const rawSavedPix = sessionStorage.getItem('vk_pending_pix_tx');
+    if (rawSavedPix) {
+      const savedPix = JSON.parse(rawSavedPix);
+      const notExpired = !savedPix.expiresAt || new Date(savedPix.expiresAt).getTime() > Date.now();
+      if (savedPix.txId && notExpired) {
+        const q = savedPix.statusToken ? `?token=${encodeURIComponent(savedPix.statusToken)}` : '';
+        fetch(`/api/payment/status/${encodeURIComponent(savedPix.txId)}${q}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((st) => {
+            if (!st) return;
+            if (st.status === 'paid') {
+              sessionStorage.removeItem('vk_pending_pix_tx');
+              if (savedPix.campaignId) {
+                currentDonationCampaign = campaigns.find((c) => c.id === Number(savedPix.campaignId)) || null;
+              }
+              closeAllModals();
+              donationModal.classList.add('active');
+              handleVizionpayPaymentSuccess(st);
+            } else if (st.status === 'canceled' || st.status === 'amount_mismatch') {
+              sessionStorage.removeItem('vk_pending_pix_tx');
+            }
+          })
+          .catch(() => {});
+      } else {
+        sessionStorage.removeItem('vk_pending_pix_tx');
+      }
+    }
+  } catch (e) {}
 
   // Abrir campanha automaticamente por caminho (slug) ou ?v=ID
   try {

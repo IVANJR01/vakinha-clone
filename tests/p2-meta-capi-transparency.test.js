@@ -257,7 +257,11 @@ test('Polling entre instâncias serverless confirma pagamento Stripe via statusT
           }
         };
       },
-      async retrieve(id) {
+      async retrieve(id, opts) {
+        // Simula chave restrita que não aceita expand: ['latest_charge']
+        if (opts && opts.expand) {
+          throw new Error('This restricted key cannot expand latest_charge');
+        }
         return {
           id,
           status: piStatus,
@@ -312,10 +316,15 @@ test('Polling entre instâncias serverless confirma pagamento Stripe via statusT
       const badTokRes = await fetch(`${urlB}/api/payment/status/${created.transactionId}?token=tampered.token`);
       assert.equal(badTokRes.status, 404);
 
-      // Enquanto pendente na Stripe, instância B retorna pending sem creditar
+      // Enquanto pendente ou processing na Stripe, instância B retorna pending/processing sem creditar
       const pendRes = await fetch(`${urlB}/api/payment/status/${created.transactionId}?token=${encodeURIComponent(created.statusToken)}`);
       assert.equal(pendRes.status, 200);
       assert.equal((await pendRes.json()).status, 'pending');
+
+      piStatus = 'processing';
+      const procRes = await fetch(`${urlB}/api/payment/status/${created.transactionId}?token=${encodeURIComponent(created.statusToken)}`);
+      assert.equal(procRes.status, 200);
+      assert.equal((await procRes.json()).status, 'processing');
       assert.equal(capiSent.length, 0);
 
       // Se a cobrança expirar/cancelar na Stripe antes de ser paga, instância B propaga canceled
